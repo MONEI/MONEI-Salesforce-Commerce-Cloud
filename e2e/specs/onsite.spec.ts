@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { readOrder } from '../fixtures/hosted.ts';
 import { openOnsite } from '../fixtures/onsite.ts';
 import { approveInPayPal, openPayPalFromButton, PAYPAL_TEST_TIMEOUT } from '../utils/paypal.ts';
 import { testApiKey } from '../utils/preflight.ts';
@@ -91,9 +92,9 @@ test('the Bizum modal submits its token and completes the payment', async ({ pag
     expect((await phone.inputValue()).replace(/\D/g, '')).toBe('34500000000');
   }).toPass({ timeout: 30_000 });
 
-  const result = await afterReturn(page, order.returnUrl, () => modal.getByTestId('bizum-pay-button').click());
-  expect(['pending', 'placed']).toContain(result.outcome);
+  await afterReturn(page, order.returnUrl, () => modal.getByTestId('bizum-pay-button').click());
   await expect.poll(async () => (await getPayment(order.paymentId)).status, { timeout: 60_000 }).toBe('SUCCEEDED');
+  await expect.poll(async () => (await readOrder(order.orderNo)).status, { timeout: 60_000 }).toBe(3);
 });
 
 test.describe('onsite PayPal', () => {
@@ -115,9 +116,9 @@ test('the wallet component mounts Google Pay in Chromium without an error', asyn
   await openOnsite(page, 'MONEI_WALLET');
 
   const wallet = page.frameLocator('#monei-component iframe[title="monei_payment_request"]');
-  await expect(wallet.getByRole('button', { name: 'Google Pay' })).toBeVisible({ timeout: mountTimeout });
-  // The SDK can report a wallet error after the button appears.
-  await page.waitForTimeout(3_000);
+  const googlePay = wallet.getByRole('button', { name: 'Google Pay' });
+  await expect(googlePay).toBeVisible({ timeout: mountTimeout });
+  await expect(googlePay).toBeEnabled({ timeout: mountTimeout });
   await expect(page.locator('#monei-onsite-error')).toBeEmpty();
   expect(storefrontError).toBe(false);
 });

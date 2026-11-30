@@ -17,6 +17,8 @@ server.get('DeletePayment', function (req, res, next) {
       wallet.removePaymentInstrument(entry);
       res.json({ UUID: entry.UUID });
     });
+  } else {
+    res.json({ error: true });
   }
   next();
 });

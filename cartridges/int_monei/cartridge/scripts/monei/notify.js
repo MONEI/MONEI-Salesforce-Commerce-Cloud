@@ -58,7 +58,7 @@ function handle(rawBody, header) {
 
     const result = api.getPayment(credentials.apiKey, body.id);
     if (!result.ok) {
-        if (result.status === 0 || result.status >= 500) {
+        if (result.status === 0 || result.status === 409 || result.status === 429 || result.status >= 500) {
             log.error('MONEI callback payment lookup failed (HTTP status {0})', result.status);
             return { status: 503, path };
         }

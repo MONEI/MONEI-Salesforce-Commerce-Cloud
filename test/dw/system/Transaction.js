@@ -4,6 +4,10 @@ let transaction;
 let commitCount = 0;
 const conflicts = new Map();
 
+function assertActive() {
+  if (!transaction) throw new Error('Persistent write requires an active transaction');
+}
+
 function takeSnapshot() {
   const restore = new Map();
 
@@ -90,9 +94,11 @@ function wrap(callback) {
   }
 }
 
-function conflictOnCommit(number, competingWrite = () => {}) {
-  conflicts.set(number, competingWrite);
+function conflictOnCommit(offset, competingWrite = () => {}) {
+  conflicts.set(commitCount + offset, competingWrite);
 }
+
+function pendingConflicts() { return conflicts.size; }
 
 function reset() {
   transaction = undefined;
@@ -100,4 +106,4 @@ function reset() {
   conflicts.clear();
 }
 
-module.exports = { begin, commit, rollback, wrap, conflictOnCommit, reset };
+module.exports = { assertActive, wrap, conflictOnCommit, pendingConflicts, reset };

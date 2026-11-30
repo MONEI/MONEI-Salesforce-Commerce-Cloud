@@ -13,6 +13,15 @@ test('the pay template supplies the storefront bundle’s data attributes', () =
   expect(attributes.sort()).toEqual(reads.sort());
 });
 
+test('the pay template includes every component mount and a submit button disabled until CardInput loads', () => {
+  const ids = [...script.matchAll(/getElementById\('([^']+)'\)|\.render\('#([^']+)'\)/g)]
+    .map((match) => match[1] ?? match[2]);
+  const templateIds = [...template.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]);
+  expect(templateIds.sort()).toEqual(ids.sort());
+  expect(script).toContain(`form.querySelector('button[type="submit"]')`);
+  expect(template).toMatch(/<button\b[^>]*\btype="submit"[^>]*\sdisabled[\s>]/);
+});
+
 test('the PayPal mount does not shadow the SDK’s window property', () => {
   expect(template).not.toMatch(/\bid\s*=\s*['"]monei-paypal['"]/i);
 });

@@ -18,6 +18,15 @@
                     <date-from>2026-11-30Z</date-from>
                     <start-time>00:00:00.000Z</start-time>
                     <interval>15m</interval>
+                    <day-of-week>
+                        <weekday>Monday</weekday>
+                        <weekday>Tuesday</weekday>
+                        <weekday>Wednesday</weekday>
+                        <weekday>Thursday</weekday>
+                        <weekday>Friday</weekday>
+                        <weekday>Saturday</weekday>
+                        <weekday>Sunday</weekday>
+                    </day-of-week>
                 </recurrence>
             </run-recurring>
         </triggers>

@@ -1,16 +1,20 @@
 'use strict';
 
+/* eslint no-unused-vars: ["error", { "caughtErrors": "none" }] -- SFCC 22.7 requires a catch binding. */
+
 const Order = require('dw/order/Order');
+const OrderMgr = require('dw/order/OrderMgr');
 const Transaction = require('dw/system/Transaction');
 const api = require('./api');
 const config = require('./config');
+const log = require('./log');
 const { isMoneiMethod } = require('./payload');
 const { matchesOrder, sync } = require('./sync');
 
 const canceledStatuses = new Set(['CANCELED', 'EXPIRED', 'FAILED']);
 
 function refused(messageKey) {
-    return { ok: false, messageKey, params: [] };
+    return { ok: false, messageKey };
 }
 
 function apiRefusal(result) {
@@ -34,18 +38,38 @@ function operate(order, action, amount, operator, decide) {
     const payment = result.body;
     if (!payment || !matchesOrder(order, payment, id)) return refused('operation.unconfirmed');
 
-    if (order.status.value !== Order.ORDER_STATUS_CREATED) sync(order, { payment });
+    if (order.status.value !== Order.ORDER_STATUS_CREATED) {
+        try {
+            const operation = action === 'cancel' && lookup.body.status !== 'AUTHORIZED' ? undefined : action;
+            sync(order, { payment, operation });
+        } catch (error) {
+            log.error('Could not sync MONEI order {0} after {1}', order.orderNo, action);
+        }
+    }
+
     const amountMinor = amount === null ? payment.amount : amount;
     const actor = operator || (typeof session !== 'undefined' && session && session.userName) || 'MONEI';
-    Transaction.wrap(() => order.addNote('MONEI', `MONEI ${action} by ${actor}: ${amountMinor} ${payment.currency} minor units, ${payment.status}`));
-    return { ok: true, messageKey: `operation.${action}.ok`, params: [] };
+    for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+            Transaction.wrap(() => {
+                const current = OrderMgr.getOrder(order.orderNo, order.orderToken);
+                current.addNote('MONEI', `MONEI ${action} by ${actor}: ${amountMinor} ${payment.currency} minor units, ${payment.status}`);
+            });
+            break;
+        } catch (error) {
+            if (attempt === 1) log.critical('Could not write MONEI audit note for order {0} after {1}', order.orderNo, action);
+        }
+    }
+    return { ok: true, messageKey: `operation.${action}.ok` };
+}
+
+function canCapture(order) {
+    const status = order.status.value;
+    return status !== Order.ORDER_STATUS_CREATED && status !== Order.ORDER_STATUS_CANCELLED && status !== Order.ORDER_STATUS_FAILED;
 }
 
 function capture(order, operator) {
-    const status = order.status.value;
-    if (status === Order.ORDER_STATUS_CREATED || status === Order.ORDER_STATUS_CANCELLED) {
-        return refused('operation.orderState');
-    }
+    if (!canCapture(order)) return refused('operation.orderState');
 
     return operate(order, 'capture', null, operator, (payment, key, id) => {
         if (payment.status === 'SUCCEEDED') return { ok: true, body: payment };
@@ -88,4 +112,4 @@ function refund(order, amountMinor, operator) {
     });
 }
 
-module.exports = { capture, cancel, refund };
+module.exports = { canCapture, capture, cancel, refund };

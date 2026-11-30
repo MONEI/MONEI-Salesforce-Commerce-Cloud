@@ -9,7 +9,7 @@ const notify = load('*/cartridge/scripts/monei/notify');
 
 afterEach(() => vi.restoreAllMocks());
 
-test('Notify forwards the unmodified request body and signature and sends an empty retry response', () => {
+test('Notify forwards the unmodified request body and signature and renders a retry response', () => {
   const context = createRequestContext({ storefront: true });
   const rawBody = '{ "id": "fixture-payment" }';
   const header = 't=1794643200,v1=fixture';
@@ -21,6 +21,6 @@ test('Notify forwards the unmodified request body and signature and sends an emp
 
   expect(handle).toHaveBeenCalledExactlyOnceWith(rawBody, header);
   expect(response.statusCode).toBe(503);
-  expect(response.body).toBeUndefined();
+  expect(response.body).toEqual({});
   expect(response.template).toBeUndefined();
 });

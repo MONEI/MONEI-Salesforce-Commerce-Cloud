@@ -76,7 +76,8 @@ function isStaleStatus(previous, next) {
     return statusRanks.get(next) < previousRank;
 }
 
-function sync(order, opts = {}) {
+function sync(order, opts) {
+    opts = opts || {};
     const result = { basketReopened: false, postAuthPending: false };
     const instrument = order.getPaymentInstruments().toArray().find((entry) => isMoneiMethod(entry.paymentMethod));
     if (!instrument) return result;
@@ -94,7 +95,6 @@ function sync(order, opts = {}) {
         return result;
     }
 
-    result.postAuthPending = order.custom.moneiPostAuth === 'pending';
     if (isStaleStatus(previous, status)) return result;
 
     const orderStatus = order.status.value;
@@ -111,14 +111,16 @@ function sync(order, opts = {}) {
     const refunded = status === 'REFUNDED';
     const placeable = authorized || paid;
     const placeError = order.custom.moneiPlaceError;
+    const postAuth = order.custom.moneiPostAuth;
+    result.postAuthPending = created && placeable && !placeError && postAuth === 'pending';
     // Notify can record the status before the buyer returns or post-auth approves the order.
-    const place = created && placeable && !result.postAuthPending && !placeError;
+    const place = created && placeable && !result.postAuthPending && !placeError && postAuth !== 'refused';
     const saveCard = placeable && (placed || place) && instrument.custom.moneiSaveCard;
     const failAndReopen = created && opts.reopenBasket && (unpaidFinal || refunded);
-    const markPaid = placed && status === 'SUCCEEDED' && order.paymentStatus.value !== Order.PAYMENT_STATUS_PAID;
+    const markPaid = placed && (paid || refunded) && order.paymentStatus.value !== Order.PAYMENT_STATUS_PAID;
     const statusChanged = previous !== status && (placeable || refunded || unpaidFinal)
         && !(placed && authorized) && !(failed && unpaidFinal);
-    const markUnknownPostAuth = created && opts.reconcile && result.postAuthPending && !placeError
+    const markUnknownPostAuth = created && opts.reconcile && postAuth === 'pending' && !placeError
         && (placeable || refunded) && Date.now() - order.creationDate.getTime() > 10 * 60 * 1000;
 
     if (closed && placeable) log.critical('MONEI payment is {0} for closed order {1}', status, order.orderNo);
@@ -171,7 +173,8 @@ function sync(order, opts = {}) {
     if (placementFailed) log.critical('Money taken, order {0} not placed: {1}', order.orderNo, placementFailed);
     if (reopenFailed) log.error('MONEI order {0} could not be failed', order.orderNo);
     if (markUnknownPostAuth) log.critical('MONEI order {0} has unknown post-authorization outcome', order.orderNo);
-    if (statusChanged && placed && unpaidFinal && previous === 'AUTHORIZED') {
+    const operatorCanceled = status === 'CANCELED' && opts.operation === 'cancel';
+    if (statusChanged && placed && unpaidFinal && previous === 'AUTHORIZED' && !operatorCanceled) {
         log.critical('MONEI authorization is {0} for placed order {1}', status, order.orderNo);
     }
     if (created && ((status === 'PARTIALLY_REFUNDED' && (statusChanged || place))

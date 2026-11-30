@@ -13,7 +13,7 @@ function callbackUrl() {
     return URLUtils.https('MoneiConnect-Callback').toString();
 }
 
-function render(result, status = 200) {
+function render(result, status) {
     response.setExpires(0);
     response.setHttpHeader('Referrer-Policy', 'no-referrer');
     response.setStatus(status);

@@ -6,16 +6,12 @@ function fieldValue(record, path) {
 const comparisons = {
   '=': (left, right) => left === right,
   '!=': (left, right) => left !== right,
-  '<>': (left, right) => left !== right,
   '<': (left, right) => left !== null && right !== null && left < right,
-  '<=': (left, right) => left !== null && right !== null && left <= right,
-  '>': (left, right) => left !== null && right !== null && left > right,
   '>=': (left, right) => left !== null && right !== null && left >= right,
 };
 
 function compile(query, parameters) {
-  if (!query) return () => true;
-  const tokenPattern = /\s*(\{\d+\}|[a-z_][\w.]*|'(?:[^']|'')*'|-?\d+(?:\.\d+)?|<=|>=|!=|<>|[()=<>])\s*/giy;
+  const tokenPattern = /\s*(\{\d+\}|[a-z_][\w.]*|>=|!=|[()=<])\s*/giy;
   const matches = [...query.matchAll(tokenPattern)];
   const tokens = matches.map((match) => match[1]);
   const invalid = () => new Error(`Unsupported order query: ${query}`);
@@ -34,22 +30,13 @@ function compile(query, parameters) {
       if (index >= parameters.length) throw invalid();
       return parameters[index]?.value ?? parameters[index] ?? null;
     }
-    if (token.startsWith("'")) return token.slice(1, -1).replaceAll("''", "'");
     if (token.toUpperCase() === 'NULL') return null;
-    if (token.toUpperCase() === 'TRUE') return true;
-    if (token.toUpperCase() === 'FALSE') return false;
-    if (/^-?\d/.test(token)) return Number(token);
     throw invalid();
   }
 
   function predicate() {
     const field = tokens[cursor++];
     if (!field || !/^[a-z_][\w.]*$/i.test(field)) throw invalid();
-    if (consume('IS')) {
-      const nonNull = consume('NOT');
-      if (!consume('NULL')) throw invalid();
-      return (order) => (fieldValue(order, field) !== null) === nonNull;
-    }
     const compare = comparisons[tokens[cursor++]];
     const token = tokens[cursor++];
     if (!compare || !token) throw invalid();
@@ -81,22 +68,4 @@ function compile(query, parameters) {
   return filter;
 }
 
-function sortOrders(orders, sort) {
-  if (!sort) return orders;
-  const fields = sort.split(',').map((term) => {
-    const match = /^\s*([\w.]+)(?:\s+(asc|desc))?\s*$/i.exec(term);
-    if (!match) throw new Error(`Unsupported order sort: ${sort}`);
-    return { field: match[1], direction: match[2]?.toLowerCase() === 'desc' ? -1 : 1 };
-  });
-  return orders.sort((left, right) => {
-    for (const { field, direction } of fields) {
-      const first = fieldValue(left, field);
-      const second = fieldValue(right, field);
-      if (first < second) return -direction;
-      if (first > second) return direction;
-    }
-    return 0;
-  });
-}
-
-module.exports = { compile, sortOrders };
+module.exports = { compile };

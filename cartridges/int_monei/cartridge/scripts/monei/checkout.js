@@ -10,7 +10,7 @@ const log = require('./log');
 const payload = require('./payload');
 const { fetchPayment, matchesOrder, sync } = require('./sync');
 
-function recordCreate(order, method, payment, attempt = 1) {
+function recordCreate(order, method, payment, retried) {
     let writesComplete = false;
     let duplicate = false;
     try {
@@ -31,7 +31,7 @@ function recordCreate(order, method, payment, attempt = 1) {
         });
     } catch (error) {
         if (!writesComplete) throw error;
-        if (attempt === 1) return recordCreate(order, method, payment, 2);
+        if (!retried) return recordCreate(order, method, payment, true);
         log.critical('Could not record MONEI payment {0} for order {1}', payment.id, order.orderNo);
         return;
     }
@@ -60,7 +60,7 @@ function authorize(order, instrument, request) {
         });
     } catch (error) {
         if (error.name !== 'UnsendablePayment') throw error;
-        log.error('Cannot create a MONEI payment for order {0}: {1}', order.orderNo, error.reason);
+        log.error('Cannot create a MONEI payment for order {0}: {1}', order.orderNo, error.message);
         return { error: true };
     }
 

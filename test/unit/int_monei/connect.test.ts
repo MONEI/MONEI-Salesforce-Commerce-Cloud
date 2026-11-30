@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 import { afterEach, expect, test, vi } from 'vitest';
 
 const load = createRequire(import.meta.url);
+const Transaction = load('dw/system/Transaction');
 const connect = load('*/cartridge/scripts/monei/connect');
 const CustomObjectMgr = load('dw/object/CustomObjectMgr');
 const PaymentMgr = load('dw/order/PaymentMgr');
@@ -55,6 +56,14 @@ test('a state is consumed before exchange and cannot be replayed after a broker 
   expect(exchange).toHaveBeenCalledTimes(1);
 });
 
+test('a callback missing its code consumes its state without an exchange', () => {
+  const { exchange, state } = startWithReply({ test: testKey });
+
+  expect(connect.complete(null, state, redirectUri)).toEqual({ error: 'invalid_request' });
+  expect(exchange).not.toHaveBeenCalled();
+  expect(CustomObjectMgr.getCustomObject('MoneiConnectState', state)).toBeNull();
+});
+
 test('a different BM callback URL or site cannot redeem a state', () => {
   const { exchange, state } = startWithReply({ test: testKey });
   const differentSite = createRequestContext();
@@ -84,10 +93,12 @@ test('OAuth communication logs discard raw request and response data even when s
 
 test('a refused Live probe preserves the old credentials while a 400 proves and swaps only Test', () => {
   const site = Site.current;
-  site.setCustomPreferenceValue('moneiLiveAccountId', 'old-live-account');
-  site.setCustomPreferenceValue('moneiLiveApiKey', 'mk_live_fixture_old');
-  site.setCustomPreferenceValue('moneiLiveSigningSecret', 'fixture_old_live_secret');
-  site.setCustomPreferenceValue('moneiTestApiKey', 'pk_test_fixture_old');
+  Transaction.wrap(() => {
+    site.setCustomPreferenceValue('moneiLiveAccountId', 'old-live-account');
+    site.setCustomPreferenceValue('moneiLiveApiKey', 'mk_live_fixture_old');
+    site.setCustomPreferenceValue('moneiLiveSigningSecret', 'fixture_old_live_secret');
+    site.setCustomPreferenceValue('moneiTestApiKey', 'pk_test_fixture_old');
+  });
   PaymentMgr.registerPaymentMethod('MONEI_WALLET');
   const { state } = startWithReply({ live: liveKey, test: testKey });
   let keyAtRegistration: string | undefined;
@@ -148,7 +159,7 @@ test('a Connect probe cannot overwrite a manual key saved while the exchange was
   const { state } = startWithReply({ test: testKey });
   const site = Site.current;
   registry.mockService('monei.http', () => {
-    site.setCustomPreferenceValue('moneiTestApiKey', 'pk_test_fixture_concurrent');
+    Transaction.wrap(() => site.setCustomPreferenceValue('moneiTestApiKey', 'pk_test_fixture_concurrent'));
     return { statusCode: 204 };
   }, apiUrl);
 

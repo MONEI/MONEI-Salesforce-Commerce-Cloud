@@ -23,17 +23,19 @@ const v2 = 't=1794643200,v2=8d5eedfd4dda8c97c8dc99d85f2cec8fb153bcd76f50da0ad113
 const downgradedV1 = 't=1794643200,v1=ac39bc9f5f1c36ab0a87f7dc1dbb628e173cd1f96c1d5b83beea7e7ef496dd1e';
 
 beforeEach(() => {
-  Site.current.setCustomPreferenceValue('moneiOrderIdPrefix', 'sf_');
-  Site.current.setCustomPreferenceValue('moneiTestApiKey', manualKey);
+  Transaction.wrap(() => {
+    Site.current.setCustomPreferenceValue('moneiOrderIdPrefix', 'sf_');
+    Site.current.setCustomPreferenceValue('moneiTestApiKey', manualKey);
+  });
 });
 afterEach(() => vi.restoreAllMocks());
 
 function createOrder({ placed = false, bound = true, mode = 'test' } = {}) {
   const order = OrderMgr.registerOrder(new Order('00001234', { amount: 12.35 }));
   const instrument = order.createPaymentInstrument('MONEI_CARD', order.totalGrossPrice);
-  if (bound) instrument.paymentTransaction.setTransactionID('fixture-payment');
+  if (bound) Transaction.wrap(() => instrument.paymentTransaction.setTransactionID('fixture-payment'));
   Object.assign(order.custom, { moneiOrderId: 'sf_00001234', moneiMode: mode, moneiPostAuth: 'approved' });
-  if (placed) order.setStatus(Order.ORDER_STATUS_NEW);
+  if (placed) Transaction.wrap(() => order.setStatus(Order.ORDER_STATUS_NEW));
   return order;
 }
 
@@ -59,10 +61,10 @@ function expectLog(level: string, message: string) {
   expect(Logger.entries).toContainEqual(expect.objectContaining({ level, message: expect.stringContaining(message) }));
 }
 
-test('a callback without a string ID is rejected before the MONEI lookup', () => {
+test.each(['{"id":123,"orderId":"sf_00001234"}', '{"id":'])('invalid callback body %s is rejected before lookup', (body) => {
   const exchange = mockLookup(404);
 
-  expect(handle('{"id":123,"orderId":"sf_00001234"}')).toEqual({ status: 400, path: null });
+  expect(handle(body)).toEqual({ status: 400, path: null });
   expect(exchange).not.toHaveBeenCalled();
 });
 
@@ -74,9 +76,9 @@ test('verified Notify uses fetched order metadata to update a placed order in an
   expect(order.paymentStatus.value).toBe(Order.PAYMENT_STATUS_PAID);
 });
 
-test('verified Notify asks MONEI to retry a timed-out fetch', () => {
+test.each([0, 409, 429, 503])('verified Notify requests a retry after lookup status %s', (status) => {
   const order = createOrder();
-  mockLookup(0);
+  mockLookup(status);
 
   expect(handle(rawBody, v1)).toEqual({ status: 503, path: 'verified' });
   expect(order.status.value).toBe(Order.ORDER_STATUS_CREATED);
@@ -113,9 +115,25 @@ test('verified Notify asks MONEI to retry before post-auth has approved placemen
   expect(order.status.value).toBe(Order.ORDER_STATUS_CREATED);
 });
 
+test.each([
+  ['failed order', Order.ORDER_STATUS_FAILED, undefined, 'SUCCEEDED'],
+  ['placement error', Order.ORDER_STATUS_CREATED, 'POST_AUTH_UNKNOWN', 'SUCCEEDED'],
+  ['failed payment', Order.ORDER_STATUS_CREATED, undefined, 'FAILED'],
+])('verified Notify acknowledges a pending gate with %s', (_case, status, placeError, paymentStatus) => {
+  const order = createOrder();
+  Transaction.wrap(() => order.setStatus(status));
+  order.custom.moneiPostAuth = 'pending';
+  order.custom.moneiPlaceError = placeError;
+  mockLookup(200, payment(order, { status: paymentStatus }));
+  expect(handle(rawBody, v1)).toEqual({ status: 200, path: 'verified' });
+  expect(order.status.value).toBe(status);
+});
+
 test('verified Notify for Connect uses the v2 secret and fetches with the Connect API key', () => {
-  Site.current.setCustomPreferenceValue('moneiTestApiKey', connectKey);
-  Site.current.setCustomPreferenceValue('moneiTestSigningSecret', signingSecret);
+  Transaction.wrap(() => {
+    Site.current.setCustomPreferenceValue('moneiTestApiKey', connectKey);
+    Site.current.setCustomPreferenceValue('moneiTestSigningSecret', signingSecret);
+  });
   const order = createOrder();
   const exchange = mockLookup(200, payment(order));
 
@@ -125,8 +143,10 @@ test('verified Notify for Connect uses the v2 secret and fetches with the Connec
 });
 
 test('switching the site to live preserves verification and settlement for an open test order', () => {
-  Site.current.setCustomPreferenceValue('moneiMode', 'live');
-  Site.current.setCustomPreferenceValue('moneiLiveApiKey', 'pk_live_fixture');
+  Transaction.wrap(() => {
+    Site.current.setCustomPreferenceValue('moneiMode', 'live');
+    Site.current.setCustomPreferenceValue('moneiLiveApiKey', 'pk_live_fixture');
+  });
   const order = createOrder();
   const exchange = mockLookup(200, payment(order));
 
@@ -151,6 +171,24 @@ test('fallback ignores a placed order when storefront lookup throws SecurityExce
 
   expect(handle(unsignedBody)).toEqual({ status: 200, path: 'fallback' });
   expect(getOrder).toHaveBeenCalledExactlyOnceWith('00001234');
+  expect(exchange).not.toHaveBeenCalled();
+});
+
+test.each([true, false])('fallback skips an ineligible order returned by lookup (placed=%s)', (placed) => {
+  const order = createOrder({ placed, bound: false });
+  if (!placed) delete order.custom.moneiOrderId;
+  vi.spyOn(OrderMgr, 'getOrder').mockReturnValue(order);
+  const exchange = mockLookup(200, payment(order));
+  expect(handle(unsignedBody)).toEqual({ status: 200, path: 'fallback' });
+  expect(exchange).not.toHaveBeenCalled();
+  expect(order.getPaymentInstruments().get(0).paymentTransaction.transactionID).toBeNull();
+  expect(order.notes).toEqual([]);
+});
+
+test('fallback treats the SFCC unauthorized-order message as an ineligible lookup', () => {
+  vi.spyOn(OrderMgr, 'getOrder').mockImplementation(() => { throw new Error('Unauthorized access to order'); });
+  const exchange = mockLookup(200);
+  expect(handle(unsignedBody)).toEqual({ status: 200, path: 'fallback' });
   expect(exchange).not.toHaveBeenCalled();
 });
 
@@ -183,10 +221,12 @@ test('a forged signature cannot settle an order when its mode key cannot find th
 });
 
 test('a downgraded Connect callback recovers an unbound order with that order’s mode key', () => {
-  Site.current.setCustomPreferenceValue('moneiMode', 'live');
-  Site.current.setCustomPreferenceValue('moneiLiveApiKey', 'mk_live_fixture');
-  Site.current.setCustomPreferenceValue('moneiTestApiKey', connectKey);
-  Site.current.setCustomPreferenceValue('moneiTestSigningSecret', signingSecret);
+  Transaction.wrap(() => {
+    Site.current.setCustomPreferenceValue('moneiMode', 'live');
+    Site.current.setCustomPreferenceValue('moneiLiveApiKey', 'mk_live_fixture');
+    Site.current.setCustomPreferenceValue('moneiTestApiKey', connectKey);
+    Site.current.setCustomPreferenceValue('moneiTestSigningSecret', signingSecret);
+  });
   const order = createOrder({ bound: false });
   const exchange = mockLookup(200, payment(order, { metadata: undefined }));
 
@@ -209,7 +249,7 @@ test('an unsigned callback cannot bind another order’s payment and logs only a
 });
 
 test('fallback acknowledges a callback when the eligible order’s mode key is missing', () => {
-  Site.current.setCustomPreferenceValue('moneiTestApiKey', '');
+  Transaction.wrap(() => Site.current.setCustomPreferenceValue('moneiTestApiKey', ''));
   createOrder();
   const exchange = mockLookup(200);
 

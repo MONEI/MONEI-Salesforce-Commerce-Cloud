@@ -14,8 +14,10 @@ const { authorize, returnOutcome } = load('*/cartridge/scripts/monei/checkout');
 const { sync } = load('*/cartridge/scripts/monei/sync');
 
 beforeEach(() => {
-  Site.current.setCustomPreferenceValue('moneiTestApiKey', 'fixture');
-  Site.current.setCustomPreferenceValue('moneiOrderIdPrefix', 'stg_');
+  Transaction.wrap(() => {
+    Site.current.setCustomPreferenceValue('moneiTestApiKey', 'fixture');
+    Site.current.setCustomPreferenceValue('moneiOrderIdPrefix', 'stg_');
+  });
 });
 
 function createOrder(fields = {}) {
@@ -30,7 +32,7 @@ function createOrder(fields = {}) {
 function beginReturn() {
   const fixture = createOrder();
   Object.assign(fixture.order.custom, { moneiMode: 'test', moneiOrderId: 'stg_00001234', moneiPostAuth: 'approved' });
-  fixture.transaction.setTransactionID('abc');
+  Transaction.wrap(() => fixture.transaction.setTransactionID('abc'));
   return fixture;
 }
 
@@ -61,7 +63,7 @@ test('the order has its fraud and post-auth gates committed before MONEI can con
 
 test('a second payment id cannot overwrite a binding and leaves a merchant alert', () => {
   const { order, instrument, transaction } = createOrder();
-  transaction.setTransactionID('xyz');
+  Transaction.wrap(() => transaction.setTransactionID('xyz'));
   order.custom.moneiStatus = 'AUTHORIZED';
   registry.mockService('monei.http', () => ({ statusCode: 200, text: JSON.stringify(payment('PENDING')) }));
 
@@ -72,18 +74,25 @@ test('a second payment id cannot overwrite a binding and leaves a merchant alert
   expect(Logger.entries).toContainEqual(expect.objectContaining({ level: 'fatal', message: expect.stringContaining('another payment abc') }));
 });
 
-test('a prefix change cannot give an existing order a new MONEI duplicate-check id', () => {
+test('re-authorizing the same order keeps the duplicate-check ID, mode and transaction type across settings changes', () => {
   const { order, instrument } = createOrder();
-  order.custom.moneiOrderId = 'stg_00001234';
-  Site.current.setCustomPreferenceValue('moneiOrderIdPrefix', 'new_');
-  let sentOrderId;
-  registry.mockService('monei.http', ({ body }: { body: string }) => {
-    sentOrderId = JSON.parse(body).orderId;
-    return { statusCode: 200, text: JSON.stringify(payment('PENDING')) };
+  const create = vi.fn()
+    .mockReturnValueOnce({ statusCode: 503 })
+    .mockReturnValueOnce({ statusCode: 200, text: JSON.stringify(payment('PENDING')) });
+  registry.mockService('monei.http', create);
+
+  expect(authorize(order, instrument, request)).toEqual({ error: false });
+  Transaction.wrap(() => {
+    Site.current.setCustomPreferenceValue('moneiOrderIdPrefix', 'new_');
+    Site.current.setCustomPreferenceValue('moneiMode', 'live');
+    Site.current.setCustomPreferenceValue('moneiLiveApiKey', 'live-fixture');
+    Site.current.setCustomPreferenceValue('moneiTransactionType', 'AUTH');
   });
 
   expect(authorize(order, instrument, request)).toEqual({ error: false });
-  expect(sentOrderId).toBe('stg_00001234');
+  const [, retry] = create.mock.calls.map(([http]) => http);
+  expect(retry.headers.Authorization).toBe('fixture');
+  expect(JSON.parse(retry.body)).toMatchObject({ orderId: 'stg_00001234', transactionType: 'SALE' });
   expect(order.custom.moneiOrderId).toBe('stg_00001234');
 });
 
@@ -104,23 +113,39 @@ test('a FAILED create is rejected even if the response has no payment id', () =>
   expect(order.notes).toEqual([]);
 });
 
-test('a binding commit conflict retries without overwriting a callback’s newer status', () => {
+test('a competing order write without a binding still lets Authorize commit the payment ID on retry', () => {
+  const { order, instrument, transaction } = createOrder();
+  registry.mockService('monei.http', () => {
+    Transaction.conflictOnCommit(1, () => Transaction.wrap(() => order.addNote('Merchant', 'Reviewed')));
+    return { statusCode: 200, text: JSON.stringify(payment('PENDING')) };
+  });
+
+  expect(authorize(order, instrument, request)).toEqual({ error: false });
+  expect(transaction.transactionID).toBe('abc');
+  expect(order.notes).toEqual([{ subject: 'Merchant', text: 'Reviewed' }]);
+});
+
+test('Authorize preserves a newer payment status from a callback that bound the same ID', () => {
   const { order, instrument, transaction } = createOrder();
   registry.mockService('monei.http', () => {
     sync(order, { payment: payment('SUCCEEDED') });
-    Transaction.conflictOnCommit(3);
     return { statusCode: 200, text: JSON.stringify(payment('PENDING')) };
   });
-  const freshOrder = vi.spyOn(OrderMgr, 'getOrder');
-  try {
-    expect(authorize(order, instrument, request)).toEqual({ error: false });
-    expect(freshOrder).toHaveBeenCalledTimes(2);
-  } finally {
-    freshOrder.mockRestore();
-  }
+
+  expect(authorize(order, instrument, request)).toEqual({ error: false });
   expect(transaction.transactionID).toBe('abc');
   expect(order.custom.moneiStatus).toBe('SUCCEEDED');
-  expect(order.status.value).toBe(Order.ORDER_STATUS_CREATED);
+});
+
+test('Authorize with a missing mode key leaves the order unbound and makes no service request', () => {
+  const { order, instrument, transaction } = createOrder();
+  Transaction.wrap(() => Site.current.setCustomPreferenceValue('moneiTestApiKey', null));
+  const create = vi.fn();
+  registry.mockService('monei.http', create);
+  expect(authorize(order, instrument, request)).toEqual({ error: true });
+  expect(create).not.toHaveBeenCalled();
+  expect(transaction.transactionID).toBeNull();
+  expect(order.custom.moneiPostAuth).toBeUndefined();
 });
 
 test('a 400 create rejection is a definite authorization failure', () => {
@@ -210,4 +235,14 @@ test('a callback committing FAILED first does not prevent Return from reopening 
 
   expect(returnOutcome(order)).toEqual({ outcome: 'failed', basketReopened: true });
   expect(BasketMgr.getCurrentBasket()).toBe(basket);
+});
+
+test('Return stays pending after losing both order commits', () => {
+  const { order } = beginReturn();
+  registry.mockService('monei.http', () => ({ statusCode: 200, text: JSON.stringify(payment('SUCCEEDED')) }));
+  Transaction.conflictOnCommit(1);
+  Transaction.conflictOnCommit(2);
+  expect(returnOutcome(order)).toEqual({ outcome: 'pending', basketReopened: false });
+  expect(order.status.value).toBe(Order.ORDER_STATUS_CREATED);
+  expect(order.notes).toEqual([]);
 });

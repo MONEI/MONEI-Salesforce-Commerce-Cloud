@@ -2,9 +2,11 @@ import { createRequire } from 'node:module';
 import { afterEach, expect, test, vi } from 'vitest';
 
 const load = createRequire(import.meta.url);
+const Transaction = load('dw/system/Transaction');
 const controller = load('*/cartridge/controllers/MoneiConnect');
 const settings = load('*/cartridge/controllers/MoneiSettings');
 const config = load('*/cartridge/scripts/monei/config');
+const connect = load('*/cartridge/scripts/monei/connect');
 const CustomObjectMgr = load('dw/object/CustomObjectMgr');
 const registry = load('dw/svc/LocalServiceRegistry');
 const Site = load('dw/system/Site');
@@ -77,6 +79,7 @@ test('Start sends the broker a Salesforce PKCE request and Callback exchanges wi
   });
   expect(response.setHttpHeader).toHaveBeenCalledWith('Referrer-Policy', 'no-referrer');
   expect(response.setExpires).toHaveBeenCalledWith(0);
+  expect(response.setStatus).toHaveBeenCalledExactlyOnceWith(200);
   expect(render).toHaveBeenCalledExactlyOnceWith('monei/connectResult', {
     results: [{ mode: 'live', status: 'not_approved' }], applePayWarning: false,
   });
@@ -85,7 +88,7 @@ test('Start sends the broker a Salesforce PKCE request and Callback exchanges wi
 test('POST without CSRF cannot create a state or clear connected credentials', () => {
   const { invoke, response } = fixture();
   const site = Site.current;
-  site.setCustomPreferenceValue('moneiLiveApiKey', 'mk_live_fixture_connected');
+  Transaction.wrap(() => site.setCustomPreferenceValue('moneiLiveApiKey', 'mk_live_fixture_connected'));
   registry.mockService('monei.oauth', vi.fn(), brokerUrl);
 
   invoke('Start', 'POST');
@@ -100,11 +103,13 @@ test('POST without CSRF cannot create a state or clear connected credentials', (
 test('Disconnect clears the Live Connect credentials and preserves the manual Test credentials', () => {
   const { invoke, response } = fixture();
   const site = Site.current;
-  site.setCustomPreferenceValue('moneiLiveAccountId', 'connected-account');
-  site.setCustomPreferenceValue('moneiLiveApiKey', 'mk_live_fixture_connected');
-  site.setCustomPreferenceValue('moneiLiveSigningSecret', 'fixture_connected_secret');
-  site.setCustomPreferenceValue('moneiTestAccountId', 'manual-account');
-  site.setCustomPreferenceValue('moneiTestApiKey', 'pk_test_fixture_manual');
+  Transaction.wrap(() => {
+    site.setCustomPreferenceValue('moneiLiveAccountId', 'connected-account');
+    site.setCustomPreferenceValue('moneiLiveApiKey', 'mk_live_fixture_connected');
+    site.setCustomPreferenceValue('moneiLiveSigningSecret', 'fixture_connected_secret');
+    site.setCustomPreferenceValue('moneiTestAccountId', 'manual-account');
+    site.setCustomPreferenceValue('moneiTestApiKey', 'pk_test_fixture_manual');
+  });
 
   invoke('Disconnect', 'POST', {}, true);
 
@@ -126,4 +131,25 @@ test('the release switch hides Connect controls and rejects a direct Start even 
   expect(response.setStatus).toHaveBeenCalledExactlyOnceWith(404);
   expect(response.redirect).not.toHaveBeenCalled();
   expect(CustomObjectMgr.getAllCustomObjects('MoneiConnectState').hasNext()).toBe(false);
+});
+
+test('the release switch blocks Callback and Disconnect without touching credentials', () => {
+  const { invoke, response } = fixture(false);
+  const site = Site.current;
+  Transaction.wrap(() => site.setCustomPreferenceValue('moneiTestApiKey', 'mk_test_fixture_connected'));
+  const complete = vi.spyOn(connect, 'complete');
+  invoke('Callback', 'GET', { state: 'fixture-state', code: 'fixture-code' });
+  invoke('Disconnect', 'POST', {}, true);
+  expect(response.setStatus.mock.calls).toEqual([[404], [404]]);
+  expect(complete).not.toHaveBeenCalled();
+  expect(response.redirect).not.toHaveBeenCalled();
+  expect(site.preferences.custom).toEqual({ moneiTestApiKey: 'mk_test_fixture_connected' });
+});
+
+test.each([['invalidState', 400], ['temporarily_unavailable', 503]])('Callback maps %s to HTTP %s', (error, status) => {
+  const { invoke, response, render } = fixture();
+  vi.spyOn(connect, 'complete').mockReturnValue({ error });
+  invoke('Callback', 'GET', { state: 'fixture-state', code: 'fixture-code' });
+  expect(response.setStatus).toHaveBeenCalledExactlyOnceWith(status);
+  expect(render).toHaveBeenCalledExactlyOnceWith('monei/connectResult', { error });
 });

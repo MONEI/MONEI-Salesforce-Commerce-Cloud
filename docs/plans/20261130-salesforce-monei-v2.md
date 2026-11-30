@@ -9,7 +9,7 @@ Trello: https://trello.com/c/uvRyE6oj
   - `Monei-placeOrder` marks any order paid from a browser form;
   - the amount comes from a hidden form field.
 
-  2.0.0 migrates nothing and keeps no 1.x id.
+  2.0.0 performs no migration. It reuses the `MONEI_CARD` and `MONEI_BIZUM` method IDs and the `MONEI` preference group. The methods point to the new processor and retain their existing enabled state.
 - SFRA 7.x stores take MONEI payments with card, Bizum, PayPal, Apple Pay / Google Pay, MB WAY and Multibanco. Every method works on the MONEI hosted page. Card, Bizum, PayPal and Apple Pay / Google Pay also work onsite with monei.js v3.
 - Order status always comes from the MONEI API.
 - Operations run from a Business Manager (BM) panel, or from a script API that an OMS or ERP job can call:
@@ -203,7 +203,7 @@ Trello: https://trello.com/c/uvRyE6oj
 ### Flow
 
 1. **Payment step.**
-   - `processForm` (form-processor hook) reads `moneiMethod`, `moneiSavedCardUUID` and `moneiSaveCard` from `req.form`. There is no `billing.xml` override.
+   - `processForm` (form-processor hook) reads `moneiMethod`, `moneiSavedCardUUID` and `moneiSaveCard` from `req.form`. It checks that the posted method matches SFRA’s selected method and passes its value and form field name to the base SubmitPayment completion handler. The cartridge uses SFRA’s `billing.xml`.
    - `Handle` puts one `OrderPaymentInstrument` of the chosen MONEI method on the basket. It stores:
      - `moneiSaveCard`: only for a registered buyer and the card method;
      - `moneiSavedCardUUID`: only if that UUID is a `MONEI_CARD` wallet entry with a `creditCardToken` of the current account and mode.
@@ -211,13 +211,13 @@ Trello: https://trello.com/c/uvRyE6oj
    - There is no MONEI call, and no amount or token comes from the client.
 2. **Place Order.** `server.prepend('PlaceOrder', server.middleware.https, …)` in `controllers/CheckoutServices.js` (with `server.extend(module.superModule)`; SFRA route names are local to the controller) acts only when the basket's instrument is a MONEI method; otherwise it calls `next()`. It:
    1. refuses (403) a request without the `x-requested-with: XMLHttpRequest` header. Base checkout JS sends it; a cross-site form cannot;
-   2. refuses when `privacyCache` `fraudDetectionStatus` is set, as base does;
+   2. if the basket has more than one instrument, removes its MONEI instruments and returns a payment-stage error. It also refuses when `privacyCache` `fraudDetectionStatus` is set, as base does;
    3. runs the base validations: products, `app.validate.order`, shipping/billing presence, totals, `validatePayment`, `calculatePaymentTransaction`;
    4. runs `app.fraud.detection` with the basket. **A deliberate change from base**, which runs it after payment: here the MONEI payment is created in `Authorize`, and a saved card is charged at create, so a later `fail` would need a refund.
       - `fail`: set `fraudDetectionStatus` in `privacyCache` and answer the base fraud error. No order and no MONEI payment exist.
       - The result (`success` or `flag`) goes into `request.custom.moneiFraudStatus` for `Authorize`;
    5. `createOrder`, then `handlePayments` (calls `Authorize`);
-   6. runs `app.post.auth` as base does. On a result whose `error` is truthy (a deviation from base, which answers any result that has an `error` key; a falsy `error`, such as `{error:false}`, lets the MONEI flow go on): cancel the MONEI payment when it is PENDING; when it is already SUCCEEDED or AUTHORIZED (a saved card), log at critical level ("post-auth refused a paid order, refund needed"); then `failOrder(order, true)` and answer the hook's result. When `handlePayments` already failed the order, the refusal branch is skipped (no second `failOrder`), and the prepend answers the hook's result when its `error` is truthy, otherwise the payment-stage error, and stops. When the refusal hits an unbound order (create timeout) after a saved-card token was sent, it also logs at critical level ("may be charged, check MONEI");
+   6. runs `app.post.auth` as base does. On a result whose `error` is truthy (a deviation from base, which answers any result that has an `error` key; a falsy `error`, such as `{error:false}`, lets the MONEI flow go on): cancel the MONEI payment when it is PENDING; when it is already SUCCEEDED or AUTHORIZED (a saved card), log at critical level ("post-auth refused a paid order, refund needed"); then set `moneiPostAuth` to `refused`, call `failOrder(order, true)` and answer the hook's result. If `handlePayments` already failed the order, set `moneiPostAuth` to `refused` and answer the hook's result when its `error` is truthy, or the payment-stage error otherwise. When the refusal hits an unbound order (create timeout) after a saved-card token was sent, it also logs at critical level ("may be charged, check MONEI");
    7. saves a registered buyer's shipping addresses and resets `usingMultiShipping`, as base does;
    8. sets `order.custom.moneiPostAuth` = `approved` and appends `{orderNo, orderToken}` to `session.privacy.moneiOrders` (a JSON string of the last 5, oldest dropped);
    9. answers JSON `{error:false, orderID, orderToken, continueUrl: Monei-Pay}`, ending with `this.emit('route:Complete', req, res)`.
@@ -264,14 +264,14 @@ Trello: https://trello.com/c/uvRyE6oj
    `notify.handle` returns `{status, path}` (`verified` or `fallback`) so tests can tell the paths apart.
    4. Answers:
       - **200:** processed; no such order; a fallback with nothing to do; or a fetch 401/403/404 (on the verified path a critical log: the payment's key or account is gone; on the fallback path a warning).
-      - **503:** a fetch 5xx or timeout, or a commit conflict.
+      - **503:** a fetch 409, 429, 5xx or timeout, a commit conflict, or a placeable CREATED order awaiting post-auth approval.
 7. **`reconcile` job** (every 15 min, site-scoped).
    - It runs `OrderMgr.processOrders(fn, query)`, the batch API for jobs, which calls the function once per matching order with no 1000-order cap (`searchOrders` caps at 1000). The search index lags by seconds, which the 2-min minimum age absorbs.
    - It selects orders created within the last 35 days, with `custom.moneiOrderId` set and `custom.moneiPlaceError` empty, and one of these states:
      - **CREATED and older than 2 min:** `sync`. After that:
        - an order with `moneiStatus` FAILED, CANCELED, EXPIRED or REFUNDED and older than 30 min (the buyer never returned) is failed with `failOrder(order, false)`;
        - an unbound order older than 60 min is failed. When a saved-card token was sent, it also logs at critical level: "may be charged, check MONEI".
-     - **placed with `custom.moneiStatus` AUTHORIZED:** `sync`.
+     - **placed with `custom.moneiStatus` AUTHORIZED:** `sync`. The 35-day window gives reconcile time to record a capture or expiry after the nominal hold duration, even when authorization occurred after order creation.
    - A MONEI error on one order is logged, and the job goes on.
 8. **BM panel and operations:** see Technical Details. BM and `operations` call `sync` only for orders that are not CREATED. The BM cartridge path has no `int_monei_sfra`, so BM never places an order or sends an email.
 
@@ -283,14 +283,14 @@ Trello: https://trello.com/c/uvRyE6oj
   - An unbound order accepts a payment whose `orderId` equals `order.custom.moneiOrderId`, and binds it in the same transaction.
 - **Checks before any change:**
   - the payment's `livemode` must match `order.custom.moneiMode` (critical log and no change otherwise);
-  - `moneiPostAuth` is `pending`: no placing (the PlaceOrder request has not approved the order, or it crashed). Notify answers 503. Reconcile places nothing; when such an order is older than 10 min and its payment is SUCCEEDED, AUTHORIZED, PARTIALLY_REFUNDED or REFUNDED (money was or is held), it writes `moneiPlaceError` = `POST_AUTH_UNKNOWN` and logs at critical level;
+  - `moneiPostAuth` is `pending` or `refused`: placement is blocked. Notify answers 503 only when a valid, placeable payment belongs to a CREATED order whose gate is pending and which has no placement error. Reconcile sets `moneiPlaceError` = `POST_AUTH_UNKNOWN` and logs at critical level if a CREATED order with a pending gate is older than 10 min and its payment is SUCCEEDED, AUTHORIZED, PARTIALLY_REFUNDED or REFUNDED;
   - `moneiPlaceError` is set: no placing, on every path (Return, Notify, reconcile, BM); the status is still recorded;
   - `moneiStatus` moves only forward. Rank: PENDING < AUTHORIZED < SUCCEEDED < PARTIALLY_REFUNDED < REFUNDED; FAILED, CANCELED and EXPIRED may follow only PENDING or AUTHORIZED. A fetched status that would move it backward (a stale snapshot read after a newer commit) is a no-op;
   - the payment's `amount` and `currency` must equal the order's minor-unit total and currency. A mismatch gives a critical log and no change (always critical: the binding check already proved the payment is this order's).
 - **Decide, then write:**
   - The decision is made from the fetched payment and the order as read. The writes go in one `Transaction.wrap`.
   - A commit conflict means another writer changed the order first. `sync` throws `ConflictError` without retrying:
-    - Notify answers 503 (also while `moneiPostAuth` is `pending`);
+    - Notify answers 503;
     - Return runs `sync` once more on the fresh order (Flow step 5), so a buyer whose callback won still gets the failed outcome and a reopened basket;
     - reconcile tries again on its next run.
 - **Effects after the commit that placed the order:**
@@ -303,9 +303,9 @@ Trello: https://trello.com/c/uvRyE6oj
 | SUCCEEDED | place, PAID | `moneiStatus` set; critical log (money taken for a failed order) | set PAID if it is not already | `moneiStatus` set; critical log (money taken for a cancelled order) |
 | AUTHORIZED | place, NOT_PAID | `moneiStatus` set; critical log (open hold) | no-op | `moneiStatus` set; critical log (open hold) |
 | PENDING (and `PENDING_PROCESSING`) | no-op | no-op | no-op | no-op |
-| FAILED, CANCELED, EXPIRED | `moneiStatus` set; with `opts.reopenBasket`: `failOrder(order, true)` | no-op | `moneiStatus` set and an order note; critical log if it was AUTHORIZED (hold gone); no automatic cancel | `moneiStatus` set |
-| PARTIALLY_REFUNDED | place, PAID; note; critical log (the success callback was lost) | `moneiStatus` set; critical log | `moneiStatus` set and an order note | `moneiStatus` set and an order note |
-| REFUNDED | `moneiStatus` set; with `opts.reopenBasket`: `failOrder(order, true)`; critical log | `moneiStatus` set | `moneiStatus` set and an order note | `moneiStatus` set and an order note |
+| FAILED, CANCELED, EXPIRED | `moneiStatus` set; with `opts.reopenBasket`: `failOrder(order, true)` | no-op | `moneiStatus` set and an order note; critical log if it was AUTHORIZED, except when the Business Manager operation released it | `moneiStatus` set |
+| PARTIALLY_REFUNDED | place, PAID; note; critical log (the success callback was lost) | `moneiStatus` set; critical log | `moneiStatus` set, an order note, and PAID | `moneiStatus` set and an order note |
+| REFUNDED | `moneiStatus` set; with `opts.reopenBasket`: `failOrder(order, true)`; critical log | `moneiStatus` set | `moneiStatus` set, an order note, and PAID | `moneiStatus` set and an order note |
 | anything else (PAID_OUT) | no-op, warning | no-op, warning | no-op, warning | no-op, warning |
 
 - **"Place":**
@@ -421,13 +421,13 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
 - **Each operation:**
   1. applies the order-state refusals below first (no MONEI call); then fetches the payment with the order's mode key, and decides on MONEI's state;
   2. calls MONEI;
-  3. runs `sync`, unless the order is CREATED;
-  4. adds an order note: the operator (`session.userName` in BM, or the job name), the amount, and the MONEI result;
-  5. returns `{ok, messageKey, params}`, and never throws for a MONEI refusal.
+  3. runs `sync` for orders beyond CREATED and logs local sync failures;
+  4. adds an order note with the operator (`session.userName` in BM, or the job name), the amount, and the MONEI result. It retries the note once after a failed write and logs a second failure at critical level;
+  5. returns `{ok, messageKey}`. A confirmed MONEI success retains its success notice even if local sync or audit writes fail.
 
   MONEI 400 `Request is in progress, please try again later` and any 409 map to `operation.retry`.
 - **`capture(order)`:**
-  - CREATED or CANCELLED order: refused.
+  - CREATED, CANCELLED, or FAILED order: refused.
   - AUTHORIZED: `POST /payments/{id}/capture` with no amount. The answer must say SUCCEEDED; otherwise refused.
   - SUCCEEDED: no call, ok (captured in the dashboard).
   - Anything else: refused.
@@ -450,14 +450,14 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
 - **Settings page (`MoneiSettings`):**
   - Fields:
     - mode;
-    - per mode: the account id and manual key entry (`pk_test_` / `pk_live_` only; the mode must match the key prefix);
+    - per mode: read-only account ID and manual key entry (`pk_test_` / `pk_live_` only; the mode must match the key prefix);
     - a connected mode keeps its broker-issued account id unless a manual key replaces that mode's credentials;
     - transaction type, onsite set, `orderId` prefix.
   - Every POST is checked with `CSRFProtection.validateRequest()`.
-  - **Key probe on save:** `GET /allowed-payment-methods` with the new key.
-    - 2xx or 400: the key is proven.
-    - 401 or 403: refused, nothing saved.
-    - Anything else, or a timeout: "MONEI unreachable, nothing saved".
+  - **Key probe on save:** the selected mode requires a stored or submitted key. Use `GET /allowed-payment-methods` to verify a new manual key or recover a missing account ID for the selected mode.
+    - A successful response must supply a nonempty account ID and the expected mode. Save the verified account ID and clear any signing secret when replacing a key.
+    - A 400 or a successful response without valid account details cannot verify the account.
+    - A 401 or 403 rejects the key. Other failures report that MONEI is unreachable. Refusals leave preferences unchanged.
   - **Apple Pay:** after a save with the wallet method enabled, `POST /apple-pay/domains` for `Site.current.httpsHostName`. A refusal is a warning, and the save stands. Other domains are covered in the README.
 - **Connect.** Shown only when `config.CONNECT_ENABLED` is true.
   - **Start** (POST, CSRF, BM role):
@@ -472,7 +472,7 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
   - **For each mode returned:**
     - The key prefix must match the mode: `mk_test_` for test, `mk_live_` for live.
     - An empty `signingSecret` is `keyRejected`.
-    - Probe the key as above. Only proven values replace the old ones (key, secret, account id).
+    - Probe the key. A 2xx or 400 proves a broker-issued key. Only proven values replace the old ones (key, secret, account id).
     - Show the broker `errors` codes: `blocked`, `ineligible`, `cap`, `not_approved`, `temporarily_unavailable`.
     - Register the Apple Pay domain again after a swap.
   - **Disconnect** (POST, CSRF):
@@ -673,7 +673,7 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
   - **FAILED order + SUCCEEDED:** still FAILED, critical log.
   - **Placed orders:**
     - placed and PAID + SUCCEEDED (the callback after Return): `app.monei.order.placed` called zero times;
-    - placed NOT_PAID + SUCCEEDED: PAID;
+    - placed NOT_PAID + SUCCEEDED, PARTIALLY_REFUNDED, or REFUNDED: PAID;
     - placed AUTHORIZED + EXPIRED: still placed, `moneiStatus` EXPIRED, critical log;
     - placed AUTHORIZED + AUTHORIZED (every reconcile run): no note, no email, no write.
   - **CANCELLED order + SUCCEEDED:** critical log, no status change.

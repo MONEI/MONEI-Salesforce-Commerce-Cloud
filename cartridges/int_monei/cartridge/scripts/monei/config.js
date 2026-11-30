@@ -6,7 +6,7 @@ const onsiteMethods = ['MONEI_CARD', 'MONEI_BIZUM', 'MONEI_PAYPAL', 'MONEI_WALLE
 
 function mode() {
     const preference = Site.current.getCustomPreferenceValue('moneiMode');
-    return (preference && (preference.value || preference)) === 'live' ? 'live' : 'test';
+    return (preference && preference.value) === 'live' ? 'live' : 'test';
 }
 
 function credentials(selectedMode) {
@@ -30,7 +30,7 @@ function isConnectKey(key) {
 
 function transactionType() {
     const preference = Site.current.getCustomPreferenceValue('moneiTransactionType');
-    return (preference && (preference.value || preference)) === 'AUTH' ? 'AUTH' : 'SALE';
+    return (preference && preference.value) === 'AUTH' ? 'AUTH' : 'SALE';
 }
 
 function isOnsite(method) {

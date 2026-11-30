@@ -32,8 +32,13 @@ export default [
     rules: {
       ...es.configs['flat/restrict-to-es2015'].rules,
       'es-x/no-classes': 'error',
+      'es-x/no-computed-properties': 'error',
+      'es-x/no-default-parameters': 'error',
       'es-x/no-modules': 'error',
+      'es-x/no-new-target': 'error',
       'es-x/no-promise': 'error',
+      'es-x/no-rest-parameters': 'error',
+      'es-x/no-spread-elements': 'error',
       // The 22.7 release adds these features to the Rhino runtime.
       'es-x/no-bigint': 'off',
       'es-x/no-exponential-operators': 'off',

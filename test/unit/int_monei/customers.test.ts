@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module';
-import { beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 const load = createRequire(import.meta.url);
 const CustomerMgr = load('dw/customer/CustomerMgr');
@@ -20,11 +20,14 @@ const profileFields = { firstName: 'Fixture', lastName: 'Shopper', email: 'profi
 const type = 'MoneiCustomer';
 
 beforeEach(() => {
-  Site.current.setCustomPreferenceValue('moneiTestApiKey', 'fixture-test');
-  Site.current.setCustomPreferenceValue('moneiLiveApiKey', 'fixture-live');
-  Site.current.setCustomPreferenceValue('moneiTestAccountId', 'account');
-  Site.current.setCustomPreferenceValue('moneiLiveAccountId', 'account');
+  Transaction.wrap(() => {
+    Site.current.setCustomPreferenceValue('moneiTestApiKey', 'fixture-test');
+    Site.current.setCustomPreferenceValue('moneiLiveApiKey', 'fixture-live');
+    Site.current.setCustomPreferenceValue('moneiTestAccountId', 'account');
+    Site.current.setCustomPreferenceValue('moneiLiveAccountId', 'account');
+  });
 });
+afterEach(() => vi.restoreAllMocks());
 
 function send(handler: (call: Exchange) => { statusCode: number; text?: string }) {
   const exchange = vi.fn(handler);
@@ -67,13 +70,13 @@ function orderFor(buyer?: ReturnType<typeof CustomerMgr.createCustomer>, method 
   basket.createPaymentInstrument(method, basket.totalGrossPrice);
   const order = OrderMgr.createOrder(basket, '00001234');
   const instrument = order.getPaymentInstruments(method).get(0);
-  return { order, instrument, pay: () => authorize(order, instrument, { custom: {} }) };
+  return { order, instrument, pay: () => authorize(order, instrument, { custom: { moneiMode: 'test' } }) };
 }
 
 function walletEntry(mode = 'test') {
   const buyer = CustomerMgr.createCustomer('buyer', profileFields);
   const entry = buyer.profile.wallet.createPaymentInstrument('MONEI_CARD');
-  entry.setCreditCardToken('test-card-reference');
+  Transaction.wrap(() => entry.setCreditCardToken('test-card-reference'));
   Object.assign(entry.custom, { moneiMode: mode, moneiAccountId: 'account' });
   return entry;
 }
@@ -115,7 +118,7 @@ test('a thrown customer API error does not block checkout or store an empty cust
 
 test('a live checkout does not send a test customer ID from the same account', () => {
   seedMapping('test-customer');
-  Site.current.setCustomPreferenceValue('moneiMode', 'live');
+  Transaction.wrap(() => Site.current.setCustomPreferenceValue('moneiMode', 'live'));
   const exchange = send(({ url }) => url === '/customers' ? createdCustomer() : payment());
   const { pay } = orderFor(CustomerMgr.createCustomer('buyer', profileFields));
 
@@ -267,7 +270,7 @@ test('a customer without a profile phone retains the billing phone’s original 
   const buyer = CustomerMgr.createCustomer('buyer', profileFields);
   const exchange = send(createdCustomer);
 
-  expect(getOrCreateCustomerId(buyer.profile, { custom: {}, billingAddress: { phone: '600 123 456' } })).toBe('new-customer');
+  expect(getOrCreateCustomerId(buyer.profile, { custom: { moneiMode: 'test' }, billingAddress: { phone: '600 123 456' } })).toBe('new-customer');
   expect(JSON.parse(exchange.mock.calls[0][0].body!).phone).toBe('600 123 456');
 });
 
@@ -276,7 +279,7 @@ test('a concurrent insert keeps the winning mapping and deletes the losing custo
   const exchange = send(({ method }) => method === 'POST' ? createdCustomer() : { statusCode: 204 });
   Transaction.conflictOnCommit(1, () => seedMapping('winning-customer'));
 
-  expect(getOrCreateCustomerId(buyer.profile, { custom: {} })).toBe('winning-customer');
+  expect(getOrCreateCustomerId(buyer.profile, { custom: { moneiMode: 'test' } })).toBe('winning-customer');
   expect(argumentsOf(exchange)).toEqual([['POST', '/customers', 'fixture-test'], ['DELETE', '/customers/new-customer', 'fixture-test']]);
   expect(mapping()).toBe('winning-customer');
 });
@@ -286,7 +289,7 @@ test('a failed mapping commit with no winning row cleans up the unmapped remote 
   const exchange = send(({ method }) => method === 'POST' ? createdCustomer() : { statusCode: 204 });
   Transaction.conflictOnCommit(1);
 
-  expect(getOrCreateCustomerId(buyer.profile, { custom: {} })).toBeNull();
+  expect(getOrCreateCustomerId(buyer.profile, { custom: { moneiMode: 'test' } })).toBeNull();
   expect(argumentsOf(exchange)).toEqual([['POST', '/customers', 'fixture-test'], ['DELETE', '/customers/new-customer', 'fixture-test']]);
   expect(mapping()).toBeUndefined();
 });
@@ -301,7 +304,7 @@ test('deleting a card for an unlinked buyer never calls MONEI with an empty cust
 });
 
 test('an empty account ID does not create an unresolvable customer mapping', () => {
-  Site.current.setCustomPreferenceValue('moneiTestAccountId', '');
+  Transaction.wrap(() => Site.current.setCustomPreferenceValue('moneiTestAccountId', ''));
   const exchange = send(payment);
   const { pay } = orderFor(CustomerMgr.createCustomer('buyer', profileFields));
 
@@ -320,7 +323,7 @@ test('a Salesforce profile deleted during customer create does not leave its new
     return createdCustomer();
   });
 
-  expect(getOrCreateCustomerId(buyer.profile, { custom: {} })).toBeNull();
+  expect(getOrCreateCustomerId(buyer.profile, { custom: { moneiMode: 'test' } })).toBeNull();
   expect(argumentsOf(exchange)).toEqual([['POST', '/customers', 'fixture-test'], ['DELETE', '/customers/new-customer', 'fixture-test']]);
   expect(mapping()).toBeUndefined();
 });
@@ -336,4 +339,27 @@ test('the nightly job deletes orphaned mappings without removing active buyers o
   expect(argumentsOf(exchange)).toEqual([['DELETE', '/customers/orphaned-customer', 'fixture-test']]);
   expect(mapping()).toBeUndefined();
   expect(mapping('active-buyer_account_test')).toBe('active-customer');
+});
+
+test('the cleanup scan checks a missing buyer only once across mode mappings', () => {
+  seedMapping('orphaned-test');
+  seedMapping('orphaned-live', 'live');
+  const profile = vi.spyOn(CustomerMgr, 'getCustomerByCustomerNumber');
+  const exchange = send(() => ({ statusCode: 204 }));
+
+  expect(cleanup().isError()).toBe(false);
+  expect(profile).toHaveBeenCalledOnce();
+  expect(argumentsOf(exchange)).toEqual([
+    ['DELETE', '/customers/orphaned-test', 'fixture-test'], ['DELETE', '/customers/orphaned-live', 'fixture-live'],
+  ]);
+});
+
+test('a cleanup scan failure returns ERROR before any customer deletion', () => {
+  seedMapping('orphaned-customer');
+  const exchange = send(() => ({ statusCode: 204 }));
+  vi.spyOn(CustomObjectMgr, 'getAllCustomObjects').mockImplementation(() => { throw new Error('Scan unavailable'); });
+
+  expect(cleanup().isError()).toBe(true);
+  expect(exchange).not.toHaveBeenCalled();
+  expect(mapping()).toBe('orphaned-customer');
 });

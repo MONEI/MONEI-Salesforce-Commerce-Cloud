@@ -26,7 +26,6 @@ function isMoneiMethod(method) {
 function unsendablePayment(reason) {
     const error = new Error(reason);
     error.name = 'UnsendablePayment';
-    error.reason = reason;
     return error;
 }
 
@@ -65,8 +64,8 @@ function savedCardToken(buyer, uuid, mode) {
 }
 
 function orderIdFor(order) {
-    const stored = order.custom.moneiOrderId;
     const prefix = config.orderIdPrefix();
+    const stored = order.custom.moneiOrderId;
     const orderId = stored || prefix + order.orderNo;
     if ((!stored && !/^[A-Za-z0-9_-]{0,20}$/.test(prefix)) || !/^[A-Za-z0-9_@./#&+-]{1,40}$/.test(orderId)) {
         throw unsendablePayment('Invalid orderId');
@@ -129,7 +128,7 @@ function build(order, request) {
     if (method === 'MONEI_CARD' && buyer && buyer.registered && buyer.authenticated) {
         const uuid = instrument.custom.moneiSavedCardUUID;
         if (uuid) {
-            const token = savedCardToken(buyer, uuid, order.custom.moneiMode || config.mode());
+            const token = savedCardToken(buyer, uuid, order.custom.moneiMode);
             if (token) payload.paymentToken = token;
         } else if (instrument.custom.moneiSaveCard) {
             payload.generatePaymentToken = true;
@@ -158,4 +157,4 @@ function linkCustomer(order, body) {
     return null;
 }
 
-module.exports = { build, isMoneiMethod, linkCustomer, orderIdFor, savedCardToken };
+module.exports = { build, isMoneiMethod, linkCustomer, savedCardToken };

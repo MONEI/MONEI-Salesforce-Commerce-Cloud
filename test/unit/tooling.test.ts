@@ -11,3 +11,14 @@ test('server lint rejects async functions and accepts arrow functions supported 
   const [supported] = await eslint.lintText('module.exports = () => 42;', options);
   expect(supported.messages).toEqual([]);
 });
+
+test('server lint rejects default parameters, rest parameters, and spread', async () => {
+  const eslint = new ESLint();
+  const [result] = await eslint.lintText(
+    'module.exports = (value = 1, ...rest) => [value, ...rest];',
+    { filePath: 'cartridges/int_monei/cartridge/scripts/compatibility-fixture.js' },
+  );
+  expect(result.messages.map(({ ruleId }) => ruleId).sort()).toEqual([
+    'es-x/no-default-parameters', 'es-x/no-rest-parameters', 'es-x/no-spread-elements',
+  ]);
+});

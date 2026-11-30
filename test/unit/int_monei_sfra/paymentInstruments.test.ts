@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 import { beforeEach, expect, test, vi } from 'vitest';
 
 const load = createRequire(import.meta.url);
+const Transaction = load('dw/system/Transaction');
 const { runRoute } = load('server');
 const CustomerMgr = load('dw/customer/CustomerMgr');
 const CustomObjectMgr = load('dw/object/CustomObjectMgr');
@@ -12,19 +13,21 @@ const checkout = load('*/cartridge/controllers/Checkout');
 const paymentInstruments = load('*/cartridge/controllers/PaymentInstruments');
 
 beforeEach(() => {
-  Site.current.setCustomPreferenceValue('moneiTestApiKey', 'fixture-test');
-  Site.current.setCustomPreferenceValue('moneiTestAccountId', 'test-account');
-  Site.current.setCustomPreferenceValue('moneiLiveApiKey', 'fixture-live');
-  Site.current.setCustomPreferenceValue('moneiLiveAccountId', 'live-account');
+  Transaction.wrap(() => {
+    Site.current.setCustomPreferenceValue('moneiTestApiKey', 'fixture-test');
+    Site.current.setCustomPreferenceValue('moneiTestAccountId', 'test-account');
+    Site.current.setCustomPreferenceValue('moneiLiveApiKey', 'fixture-live');
+    Site.current.setCustomPreferenceValue('moneiLiveAccountId', 'live-account');
+  });
   PaymentMgr.registerPaymentMethod('MONEI_CARD');
 });
 
 function savedCard(mode = 'test', accountId = 'test-account') {
   const buyer = CustomerMgr.createCustomer('buyer');
   const entry = buyer.profile.wallet.createPaymentInstrument('MONEI_CARD');
-  entry.setCreditCardToken('card-fixture');
-  entry.setCreditCardType('visa');
-  entry.setCreditCardNumber('************4406');
+  Transaction.wrap(() => entry.setCreditCardToken('card-fixture'));
+  Transaction.wrap(() => entry.setCreditCardType('visa'));
+  Transaction.wrap(() => entry.setCreditCardNumber('************4406'));
   Object.assign(entry.custom, { moneiMode: mode, moneiAccountId: accountId });
   return { buyer, entry, currentCustomer: { raw: buyer } };
 }
@@ -56,12 +59,24 @@ test('wallet deletion calls MONEI using the card’s mode and still removes it l
   expect(exchange).toHaveBeenCalledTimes(1);
   const [{ method, url, headers }] = exchange.mock.calls[0];
   expect(method).toBe('DELETE');
-  expect(url === '/customers/live-customer/payment-methods/card-fixture').toBe(true);
-  expect(headers.Authorization === 'fixture-live').toBe(true);
+  expect(url).toBe('/customers/live-customer/payment-methods/card-fixture');
+  expect(headers.Authorization).toBe('fixture-live');
   expect(response.body).toEqual({ UUID: entry.UUID });
   expect(buyer.profile.wallet.getPaymentInstruments().toArray()).toHaveLength(0);
 });
 
+test('a remembered buyer who is not signed in cannot revoke a saved card at MONEI', () => {
+  const { buyer, currentCustomer, entry } = savedCard();
+  buyer.authenticated = false;
+  const row = CustomObjectMgr.createCustomObject('MoneiCustomer', 'buyer_test-account_test');
+  row.custom.moneiCustomerId = 'monei-customer';
+  const exchange = vi.fn();
+  registry.mockService('monei.http', exchange);
+
+  runRoute(paymentInstruments, 'DeletePayment', { currentCustomer, querystring: { UUID: entry.UUID } });
+
+  expect(exchange).not.toHaveBeenCalled();
+});
 test('MONEI-only checkout blocks direct POSTs to the native raw-card save route', () => {
   PaymentMgr.registerPaymentMethod('CREDIT_CARD', { active: false });
   const buyer = CustomerMgr.createCustomer('buyer');

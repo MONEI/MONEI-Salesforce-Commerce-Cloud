@@ -111,18 +111,24 @@ function commitPostAuth(order, write) {
 
 server.prepend('PlaceOrder', server.middleware.https, function (req, res, next) {
     const basket = BasketMgr.getCurrentBasket();
-    const instrument = basket && basket.getPaymentInstruments().toArray().find((entry) => isMoneiMethod(entry.paymentMethod));
+    const instruments = basket ? basket.getPaymentInstruments().toArray() : [];
+    const moneiInstruments = instruments.filter((entry) => isMoneiMethod(entry.paymentMethod));
+    const instrument = moneiInstruments[0];
     if (!instrument) return next();
     const method = instrument.paymentMethod;
 
     const complete = (body) => {
-        if (body) res.json(body);
+        res.json(body);
         this.emit('route:Complete', req, res);
     };
 
     if (request.httpHeaders['x-requested-with'] !== 'XMLHttpRequest') {
         res.setStatusCode(403);
-        return complete();
+        return complete({});
+    }
+    if (instruments.length > 1) {
+        Transaction.wrap(() => moneiInstruments.forEach((entry) => basket.removePaymentInstrument(entry)));
+        return complete(paymentError());
     }
     const privacyCache = req.session.privacyCache;
     if (privacyCache.get('fraudDetectionStatus')) return complete(fraudError('01'));
@@ -150,12 +156,18 @@ server.prepend('PlaceOrder', server.middleware.https, function (req, res, next) 
         log.error('Post-auth hook threw for MONEI order {0}', order.orderNo);
         refusal = paymentError();
     }
-    if (authorizationFailed) return complete(refusal || paymentError());
+    if (authorizationFailed) {
+        commitPostAuth(order, (current) => { current.custom.moneiPostAuth = 'refused'; });
+        return complete(refusal || paymentError());
+    }
 
     if (refusal) {
         const current = OrderMgr.getOrder(order.orderNo, order.orderToken);
         refusePayment(current, method);
-        const result = commitPostAuth(order, (latest) => OrderMgr.failOrder(latest, true));
+        const result = commitPostAuth(order, (latest) => {
+            latest.custom.moneiPostAuth = 'refused';
+            return OrderMgr.failOrder(latest, true);
+        });
         if (result.isError()) log.critical('Could not fail MONEI order {0} after post-auth refusal', order.orderNo);
         return complete(refusal);
     }

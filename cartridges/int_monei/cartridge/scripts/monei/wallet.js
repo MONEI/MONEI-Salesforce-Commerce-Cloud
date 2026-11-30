@@ -52,8 +52,9 @@ function saveFromPayment(order, payment) {
     }
 }
 
-function listForCheckout(buyer, mode = config.mode()) {
+function listForCheckout(buyer, mode) {
     if (!buyer || !buyer.registered || !buyer.authenticated || !buyer.profile) return [];
+    if (mode === undefined) mode = config.mode();
     const credentials = config.credentials(mode);
     if (!credentials || !credentials.accountId) return [];
 

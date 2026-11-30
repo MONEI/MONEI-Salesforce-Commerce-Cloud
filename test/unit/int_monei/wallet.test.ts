@@ -25,9 +25,11 @@ const payment = {
 };
 
 beforeEach(() => {
-  Site.current.setCustomPreferenceValue('moneiTestApiKey', 'fixture-test');
-  Site.current.setCustomPreferenceValue('moneiTestAccountId', 'payment-account');
-  Site.current.setCustomPreferenceValue('moneiMode', 'test');
+  Transaction.wrap(() => {
+    Site.current.setCustomPreferenceValue('moneiTestApiKey', 'fixture-test');
+    Site.current.setCustomPreferenceValue('moneiTestAccountId', 'payment-account');
+    Site.current.setCustomPreferenceValue('moneiMode', 'test');
+  });
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -47,8 +49,10 @@ test('placing a tokenized order writes the masked card with the UTC expiry and p
   const buyer = CustomerMgr.createCustomer('buyer');
   const order = createOrder(buyer);
   buyer.authenticated = false;
-  Site.current.setCustomPreferenceValue('moneiTestAccountId', 'replacement-account');
-  Site.current.setCustomPreferenceValue('moneiMode', 'live');
+  Transaction.wrap(() => {
+    Site.current.setCustomPreferenceValue('moneiTestAccountId', 'replacement-account');
+    Site.current.setCustomPreferenceValue('moneiMode', 'live');
+  });
   vi.stubEnv('TZ', 'America/Los_Angeles');
 
   sync(order, { payment });
@@ -63,7 +67,7 @@ test('placing a tokenized order writes the masked card with the UTC expiry and p
     creditCardExpirationYear: 2034,
     custom: { moneiMode: 'test', moneiAccountId: 'payment-account' },
   });
-  expect(entries[0].creditCardToken === 'card-fixture').toBe(true);
+  expect(entries[0].creditCardToken).toBe('card-fixture');
 });
 
 test('a later payment that returns an existing token keeps a single entry for that token', () => {
@@ -93,6 +97,18 @@ test('a token is not saved without the registered buyer’s consent', () => {
   saveFromPayment(createOrder(buyer, false), payment);
 
   expect(buyer.profile.wallet.getPaymentInstruments().toArray()).toHaveLength(0);
+});
+
+test.each([
+  ['missing account ID', { accountId: undefined }],
+  ['invalid last four digits', { paymentMethod: { card: { ...payment.paymentMethod.card, last4: '406' } } }],
+  ['invalid expiry', { paymentMethod: { card: { ...payment.paymentMethod.card, expiration: 'invalid' } } }],
+])('a payment with %s cannot create a wallet entry', (_label, overrides) => {
+  const buyer = CustomerMgr.createCustomer('buyer');
+  const order = createOrder(buyer);
+  saveFromPayment(order, { ...payment, ...overrides });
+  expect(buyer.profile.wallet.getPaymentInstruments().toArray()).toEqual([]);
+  expect(order.getPaymentInstruments().get(0).custom.moneiSaveCard).toBe(true);
 });
 
 test('a wallet commit conflict still saves the opted-in card after placement', () => {
@@ -128,6 +144,18 @@ test('a second wallet conflict leaves placement committed and a later sync saves
   expect(order.notes).toHaveLength(1);
 });
 
+test('a wallet retry does not restore a card already handled by a competing write', () => {
+  const buyer = CustomerMgr.createCustomer('buyer');
+  const order = createOrder(buyer);
+  const instrument = order.getPaymentInstruments().get(0);
+  Transaction.conflictOnCommit(1, () => Transaction.wrap(() => { instrument.custom.moneiSaveCard = false; }));
+
+  saveFromPayment(order, payment);
+
+  expect(buyer.profile.wallet.getPaymentInstruments().toArray()).toEqual([]);
+  expect(instrument.custom.moneiSaveCard).toBe(false);
+});
+
 test('a repeated sync does not restore a saved card after the buyer removes it', () => {
   const buyer = CustomerMgr.createCustomer('buyer');
   const order = createOrder(buyer);
@@ -149,10 +177,12 @@ test('checkout excludes cards saved for another mode or account', () => {
     ['test', 'other-account', 'amex'],
   ]) {
     const entry = wallet.createPaymentInstrument('MONEI_CARD');
-    entry.setCreditCardToken(`fixture-${brand}`);
-    entry.setCreditCardType(brand);
+    Transaction.wrap(() => entry.setCreditCardToken(`fixture-${brand}`));
+    Transaction.wrap(() => entry.setCreditCardType(brand));
     Object.assign(entry.custom, { moneiMode: mode, moneiAccountId: accountId });
   }
 
   expect(listForCheckout(buyer).map((entry: { creditCardType: string }) => entry.creditCardType)).toEqual(['visa']);
+  Transaction.wrap(() => Site.current.setCustomPreferenceValue('moneiTestAccountId', ''));
+  expect(listForCheckout(buyer)).toEqual([]);
 });

@@ -40,7 +40,7 @@ function deleteRemoteCustomer(key, mapping) {
 
 function getOrCreateCustomerId(profile, order) {
     try {
-        const mode = order.custom.moneiMode || config.mode();
+        const mode = order.custom.moneiMode;
         const credentials = config.credentials(mode);
         if (!credentials) return null;
         const { accountId, apiKey } = credentials;
@@ -113,7 +113,6 @@ function getOrCreateCustomerId(profile, order) {
 function forgetCustomerId(customerNo, staleId, mode) {
     let accountId;
     try {
-        mode = mode || config.mode();
         const credentials = config.credentials(mode);
         accountId = credentials && credentials.accountId;
         if (accountId) removeMapping(mappingKey(customerNo, accountId, mode), staleId);

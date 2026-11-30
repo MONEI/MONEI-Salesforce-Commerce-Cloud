@@ -46,7 +46,7 @@
                 </isif>
                 <p>
                     <label for="monei-${mode.id}-account">${Resource.msg('settings.accountId', 'monei_bm', null)}</label>
-                    <input id="monei-${mode.id}-account" name="${mode.id}AccountId" type="text"
+                    <input id="monei-${mode.id}-account" type="text" readonly="readonly"
                         value="<isprint value="${mode.accountId}" encoding="htmldoublequote"/>"/>
                 </p>
                 <p>

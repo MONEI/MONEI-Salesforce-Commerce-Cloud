@@ -1,6 +1,7 @@
 'use strict';
 
 /* global response: readonly */
+/* eslint no-unused-vars: ["error", { "caughtErrors": "none" }] -- SFCC 22.7 requires a catch binding. */
 
 const Order = require('dw/order/Order');
 const OrderMgr = require('dw/order/OrderMgr');
@@ -10,6 +11,7 @@ const CSRFProtection = require('dw/web/CSRFProtection');
 const Resource = require('dw/web/Resource');
 const URLUtils = require('dw/web/URLUtils');
 const operations = require('*/cartridge/scripts/monei/operations');
+const log = require('*/cartridge/scripts/monei/log');
 const { isMoneiMethod } = require('*/cartridge/scripts/monei/payload');
 const { fetchPayment, matchesOrder, sync } = require('*/cartridge/scripts/monei/sync');
 
@@ -47,7 +49,7 @@ function detail() {
         const outcome = JSON.parse(notice);
         if (outcome.orderNo === order.orderNo) {
             session.privacy.moneiOrderOperation = null;
-            data.notice = Resource.msgf(outcome.messageKey, 'monei_bm', null, ...outcome.params);
+            data.notice = Resource.msg(outcome.messageKey, 'monei_bm', null);
             data.ok = outcome.ok;
         }
     }
@@ -57,7 +59,13 @@ function detail() {
     const payment = id && fetchPayment(order, id);
     if (payment && matchesOrder(order, payment, id)) {
         const created = order.status.value === Order.ORDER_STATUS_CREATED;
-        if (!created) sync(order, { payment });
+        if (!created) {
+            try {
+                sync(order, { payment });
+            } catch (error) {
+                log.error('Could not refresh MONEI order {0}', order.orderNo);
+            }
+        }
 
         const refunded = payment.refundedAmount === undefined ? 0 : payment.refundedAmount;
         const remaining = payment.amount - refunded;
@@ -71,7 +79,7 @@ function detail() {
             mode: order.custom.moneiMode,
         };
         data.canCancel = !created && authorized;
-        data.canCapture = data.canCancel && order.status.value !== Order.ORDER_STATUS_CANCELLED;
+        data.canCapture = authorized && operations.canCapture(order);
         data.canRefund = refundable && remaining > 0;
         if (data.canCancel || data.canRefund) {
             data.csrfName = CSRFProtection.getTokenName();

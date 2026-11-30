@@ -14,6 +14,7 @@ server.use('Pay', server.middleware.https, function (req, res, next) {
     const posted = req.httpMethod === 'POST';
     if (!posted && req.httpMethod !== 'GET') {
         res.setStatusCode(405);
+        res.json({});
         return next();
     }
 
@@ -23,6 +24,7 @@ server.use('Pay', server.middleware.https, function (req, res, next) {
         && OrderMgr.getOrder(pair.orderNo, pair.orderToken);
     if (!order) {
         res.setStatusCode(404);
+        res.json({});
         return next();
     }
 
@@ -37,7 +39,7 @@ server.use('Pay', server.middleware.https, function (req, res, next) {
     const returnUrl = URLUtils.https('Monei-Return', 'orderID', order.orderNo);
     const action = payment.nextAction;
     const method = instrument.paymentMethod;
-    if (action && action.type === 'CONFIRM' && config.isOnsite(method) && order.custom.moneiTransactionType) {
+    if (action && action.type === 'CONFIRM' && config.isOnsite(method)) {
         const language = (request.locale || '').split(/[_-]/)[0];
         res.render('monei/pay', {
             paymentId,
@@ -84,6 +86,7 @@ server.get('Return', server.middleware.https, function (req, res, next) {
 server.post('Notify', server.middleware.https, function (req, res, next) {
     const result = notify.handle(request.httpParameterMap.requestBodyAsString, request.httpHeaders['monei-signature']);
     res.setStatusCode(result.status);
+    res.json({});
     return next();
 });
 

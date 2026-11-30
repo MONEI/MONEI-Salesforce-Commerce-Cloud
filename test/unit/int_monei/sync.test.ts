@@ -21,7 +21,7 @@ function createOrder({ bound = true, custom = {}, fields = {} } = {}) {
   const order = OrderMgr.createOrder(basket, '00001234');
   Object.assign(order.custom, { moneiMode: 'test', moneiOrderId: 'stg_00001234', moneiPostAuth: 'approved' }, custom);
   const transaction = order.getPaymentInstruments('MONEI_CARD').get(0).paymentTransaction;
-  if (bound) transaction.setTransactionID('payment-id');
+  if (bound) Transaction.wrap(() => transaction.setTransactionID('payment-id'));
   return { order, transaction, basket };
 }
 
@@ -32,6 +32,16 @@ function payment(status: string, fields = {}) {
 function registerEmail(hook = vi.fn()) {
   HookMgr.registerHook('app.monei.order.placed', { orderPlaced: hook });
   return hook;
+}
+
+function settlementState(order: InstanceType<typeof Order>) {
+  return {
+    status: order.status.value,
+    paymentStatus: order.paymentStatus.value,
+    custom: { ...order.custom },
+    notes: [...order.notes],
+    transactionID: order.getPaymentInstruments('MONEI_CARD').get(0).paymentTransaction.transactionID,
+  };
 }
 
 function expectLog(level: string, message: string) {
@@ -92,12 +102,12 @@ test('an authorization places the order without marking it paid before capture',
 
 test('a bound pending payment leaves the created order unchanged', () => {
   const { order } = createOrder();
-  const write = vi.spyOn(Transaction, 'wrap');
+  const before = settlementState(order);
 
   sync(order, { payment: payment('PENDING') });
 
   expect(order.status.value).toBe(Order.ORDER_STATUS_CREATED);
-  expect(write).not.toHaveBeenCalled();
+  expect(settlementState(order)).toEqual(before);
 });
 
 test('a callback records a decline so the buyer can reopen the basket on return', () => {
@@ -148,7 +158,7 @@ test('a partial refund can be the first sign of capture and still places the pai
 
 test('a late charge is recorded and logged without reviving a failed order', () => {
   const { order } = createOrder();
-  order.setStatus(Order.ORDER_STATUS_FAILED);
+  Transaction.wrap(() => order.setStatus(Order.ORDER_STATUS_FAILED));
   const email = registerEmail();
 
   sync(order, { payment: payment('SUCCEEDED') });
@@ -162,20 +172,20 @@ test('a late charge is recorded and logged without reviving a failed order', () 
 
 test('sync alerts the merchant about an already charged order after cancellation', () => {
   const { order } = createOrder({ custom: { moneiStatus: 'SUCCEEDED' } });
-  order.setStatus(Order.ORDER_STATUS_CANCELLED);
-  order.setPaymentStatus(Order.PAYMENT_STATUS_PAID);
-  const write = vi.spyOn(Transaction, 'wrap');
+  Transaction.wrap(() => order.setStatus(Order.ORDER_STATUS_CANCELLED));
+  Transaction.wrap(() => order.setPaymentStatus(Order.PAYMENT_STATUS_PAID));
+  const before = settlementState(order);
 
   sync(order, { payment: payment('SUCCEEDED') });
 
   expect(order.status.value).toBe(Order.ORDER_STATUS_CANCELLED);
-  expect(write).not.toHaveBeenCalled();
+  expect(settlementState(order)).toEqual(before);
   expectLog('fatal', 'SUCCEEDED');
 });
 
 test('a refund is recorded on a cancelled order without reviving it or raising a charge alert', () => {
   const { order } = createOrder({ custom: { moneiStatus: 'SUCCEEDED' } });
-  order.setStatus(Order.ORDER_STATUS_CANCELLED);
+  Transaction.wrap(() => order.setStatus(Order.ORDER_STATUS_CANCELLED));
 
   sync(order, { payment: payment('REFUNDED') });
 
@@ -187,7 +197,7 @@ test('a refund is recorded on a cancelled order without reviving it or raising a
 
 test('a late cancellation does not add another payment outcome to a failed order', () => {
   const { order } = createOrder();
-  order.setStatus(Order.ORDER_STATUS_FAILED);
+  Transaction.wrap(() => order.setStatus(Order.ORDER_STATUS_FAILED));
 
   sync(order, { payment: payment('CANCELED'), reopenBasket: true });
 
@@ -198,7 +208,7 @@ test('a late cancellation does not add another payment outcome to a failed order
 
 test('a late MONEI success leaves an order replaced by the merchant unchanged', () => {
   const { order } = createOrder();
-  order.setStatus(Order.ORDER_STATUS_REPLACED);
+  Transaction.wrap(() => order.setStatus(Order.ORDER_STATUS_REPLACED));
 
   sync(order, { payment: payment('SUCCEEDED') });
 
@@ -209,20 +219,20 @@ test('a late MONEI success leaves an order replaced by the merchant unchanged', 
 
 test('a success callback after a successful return never sends another email', () => {
   const { order } = createOrder({ custom: { moneiStatus: 'SUCCEEDED', moneiEmailClaimed: true } });
-  order.setStatus(Order.ORDER_STATUS_NEW);
-  order.setPaymentStatus(Order.PAYMENT_STATUS_PAID);
+  Transaction.wrap(() => order.setStatus(Order.ORDER_STATUS_NEW));
+  Transaction.wrap(() => order.setPaymentStatus(Order.PAYMENT_STATUS_PAID));
   const email = registerEmail();
-  const write = vi.spyOn(Transaction, 'wrap');
+  const before = settlementState(order);
 
   sync(order, { payment: payment('SUCCEEDED') });
 
   expect(email).not.toHaveBeenCalled();
-  expect(write).not.toHaveBeenCalled();
+  expect(settlementState(order)).toEqual(before);
 });
 
 test('a capture marks a previously authorized order paid without placing it again', () => {
   const { order } = createOrder({ custom: { moneiStatus: 'AUTHORIZED' } });
-  order.setStatus(Order.ORDER_STATUS_OPEN);
+  Transaction.wrap(() => order.setStatus(Order.ORDER_STATUS_OPEN));
 
   sync(order, { payment: payment('SUCCEEDED') });
 
@@ -231,9 +241,20 @@ test('a capture marks a previously authorized order paid without placing it agai
   expect(order.custom.moneiStatus).toBe('SUCCEEDED');
 });
 
+test.each(['PARTIALLY_REFUNDED', 'REFUNDED'])('a captured and %s payment marks a completed order paid', (status) => {
+  const { order } = createOrder({ custom: { moneiStatus: 'AUTHORIZED' } });
+  Transaction.wrap(() => order.setStatus(Order.ORDER_STATUS_COMPLETED));
+
+  sync(order, { payment: payment(status) });
+
+  expect(order.paymentStatus.value).toBe(Order.PAYMENT_STATUS_PAID);
+  expect(order.status.value).toBe(Order.ORDER_STATUS_COMPLETED);
+  expect(order.custom.moneiStatus).toBe(status);
+});
+
 test('an expired hold alerts the merchant without cancelling the placed order', () => {
   const { order } = createOrder({ custom: { moneiStatus: 'AUTHORIZED' } });
-  order.setStatus(Order.ORDER_STATUS_NEW);
+  Transaction.wrap(() => order.setStatus(Order.ORDER_STATUS_NEW));
 
   sync(order, { payment: payment('EXPIRED') });
 
@@ -245,25 +266,25 @@ test('an expired hold alerts the merchant without cancelling the placed order', 
 
 test('reconciling an unchanged authorization does not write, append a note, or send mail', () => {
   const { order } = createOrder({ custom: { moneiStatus: 'AUTHORIZED' } });
-  order.setStatus(Order.ORDER_STATUS_NEW);
+  Transaction.wrap(() => order.setStatus(Order.ORDER_STATUS_NEW));
   const email = registerEmail();
-  const write = vi.spyOn(Transaction, 'wrap');
+  const before = settlementState(order);
 
   sync(order, { payment: payment('AUTHORIZED'), reconcile: true });
 
-  expect(write).not.toHaveBeenCalled();
+  expect(settlementState(order)).toEqual(before);
   expect(order.notes).toEqual([]);
   expect(email).not.toHaveBeenCalled();
 });
 
 test('a payout event cannot bind or place an order and produces a warning', () => {
   const { order, transaction } = createOrder({ bound: false });
-  const write = vi.spyOn(Transaction, 'wrap');
+  const before = settlementState(order);
 
   sync(order, { payment: payment('PAID_OUT') });
 
   expect(transaction.transactionID).toBeNull();
-  expect(write).not.toHaveBeenCalled();
+  expect(settlementState(order)).toEqual(before);
   expectLog('warn', 'Unsupported MONEI payment status');
 });
 
@@ -300,32 +321,40 @@ test.each([
   ['currency', { currency: 'USD' }],
 ])('a matching payment id with a different %s cannot change the order', (_label, fields) => {
   const { order } = createOrder();
-  const write = vi.spyOn(Transaction, 'wrap');
+  const before = settlementState(order);
 
   sync(order, { payment: payment('SUCCEEDED', fields), untrusted: true });
 
-  expect(write).not.toHaveBeenCalled();
+  expect(settlementState(order)).toEqual(before);
+  expectLog('fatal', 'amount or currency');
+});
+
+test('a matched JPY payment cannot settle a zero-decimal order even when the totals match', () => {
+  const { order } = createOrder({ fields: { currencyCode: 'JPY' } });
+  const before = settlementState(order);
+  sync(order, { payment: payment('SUCCEEDED', { currency: 'JPY' }) });
+  expect(settlementState(order)).toEqual(before);
   expectLog('fatal', 'amount or currency');
 });
 
 test('a second payment for the same order cannot replace its binding, even on the fallback path', () => {
   const { order, transaction } = createOrder();
-  const write = vi.spyOn(Transaction, 'wrap');
+  const before = settlementState(order);
 
   sync(order, { payment: payment('SUCCEEDED', { id: 'second-payment' }), untrusted: true });
 
   expect(transaction.transactionID).toBe('payment-id');
-  expect(write).not.toHaveBeenCalled();
+  expect(settlementState(order)).toEqual(before);
   expectLog('fatal', 'does not match order');
 });
 
 test('a fallback payment belonging to a foreign order produces a warning without any write', () => {
   const { order } = createOrder({ bound: false });
-  const write = vi.spyOn(Transaction, 'wrap');
+  const before = settlementState(order);
 
   sync(order, { payment: payment('SUCCEEDED', { orderId: 'stg_00001235' }), untrusted: true });
 
-  expect(write).not.toHaveBeenCalled();
+  expect(settlementState(order)).toEqual(before);
   expectLog('warn', 'belongs to another order');
   expect(Logger.entries).toHaveLength(1);
 });
@@ -353,9 +382,11 @@ test('a processor-pending payment binds after a timeout without advancing the or
 
 test('a live site fetches a test order with its original mode credentials', () => {
   const { order } = createOrder();
-  Site.current.setCustomPreferenceValue('moneiMode', { value: 'live' });
-  Site.current.setCustomPreferenceValue('moneiLiveApiKey', 'pk_live_fixture');
-  Site.current.setCustomPreferenceValue('moneiTestApiKey', 'pk_test_fixture');
+  Transaction.wrap(() => {
+    Site.current.setCustomPreferenceValue('moneiMode', { value: 'live' });
+    Site.current.setCustomPreferenceValue('moneiLiveApiKey', 'pk_live_fixture');
+    Site.current.setCustomPreferenceValue('moneiTestApiKey', 'pk_test_fixture');
+  });
   const exchange = vi.fn(() => ({ statusCode: 200, text: JSON.stringify(payment('SUCCEEDED')) }));
   registry.mockService('monei.http', exchange, 'https://api.monei.com/v1/');
 
@@ -370,16 +401,16 @@ test('a live site fetches a test order with its original mode credentials', () =
 
 test('a fetch failure leaves the order untouched and reports only the HTTP status', () => {
   const { order } = createOrder();
-  Site.current.setCustomPreferenceValue('moneiTestApiKey', 'pk_test_fixture');
+  Transaction.wrap(() => Site.current.setCustomPreferenceValue('moneiTestApiKey', 'pk_test_fixture'));
   registry.mockService('monei.http', () => ({
     statusCode: 503,
     errorText: '{"message":"provider-only detail"}',
   }), 'https://api.monei.com/v1/');
-  const write = vi.spyOn(Transaction, 'wrap');
+  const before = settlementState(order);
 
   sync(order);
 
-  expect(write).not.toHaveBeenCalled();
+  expect(settlementState(order)).toEqual(before);
   expect(Logger.entries).toEqual([expect.objectContaining({
     level: 'error',
     message: 'MONEI payment lookup failed for order 00001234 (HTTP status 503)',
@@ -388,8 +419,10 @@ test('a fetch failure leaves the order untouched and reports only the HTTP statu
 
 test('a stored test order is never fetched with the live key when the test key is missing', () => {
   const { order } = createOrder();
-  Site.current.setCustomPreferenceValue('moneiMode', 'live');
-  Site.current.setCustomPreferenceValue('moneiLiveApiKey', 'pk_live_fixture');
+  Transaction.wrap(() => {
+    Site.current.setCustomPreferenceValue('moneiMode', 'live');
+    Site.current.setCustomPreferenceValue('moneiLiveApiKey', 'pk_live_fixture');
+  });
   const exchange = vi.fn(() => ({ statusCode: 200, text: JSON.stringify(payment('SUCCEEDED')) }));
   registry.mockService('monei.http', exchange, 'https://api.monei.com/v1/');
 
@@ -402,11 +435,11 @@ test('a stored test order is never fetched with the live key when the test key i
 
 test('a test charge cannot settle a live order even when amount, currency, and id agree', () => {
   const { order } = createOrder({ custom: { moneiMode: 'live' } });
-  const write = vi.spyOn(Transaction, 'wrap');
+  const before = settlementState(order);
 
   sync(order, { payment: payment('SUCCEEDED') });
 
-  expect(write).not.toHaveBeenCalled();
+  expect(settlementState(order)).toEqual(before);
   expectLog('fatal', 'mode does not match');
 });
 
@@ -415,12 +448,12 @@ test('the writer that loses the placing commit rolls back its changes and never 
   const email = registerEmail();
   const placeOrder = OrderMgr.placeOrder;
   const place = vi.spyOn(OrderMgr, 'placeOrder');
-  Transaction.conflictOnCommit(1, () => {
+  Transaction.conflictOnCommit(1, () => Transaction.wrap(() => {
     placeOrder(order);
     transaction.setTransactionID('winning-payment');
     order.custom.moneiStatus = 'AUTHORIZED';
     order.custom.moneiEmailClaimed = true;
-  });
+  }));
 
   expect(() => sync(order, { payment: payment('SUCCEEDED') })).toThrow(expect.objectContaining({ name: 'ConflictError' }));
 
@@ -486,24 +519,24 @@ test('reconcile leaves the approval window open for an order exactly ten minutes
 
 test('a stale authorization cannot undo a newer capture', () => {
   const { order } = createOrder({ custom: { moneiStatus: 'SUCCEEDED' } });
-  order.setStatus(Order.ORDER_STATUS_NEW);
-  order.setPaymentStatus(Order.PAYMENT_STATUS_PAID);
-  const write = vi.spyOn(Transaction, 'wrap');
+  Transaction.wrap(() => order.setStatus(Order.ORDER_STATUS_NEW));
+  Transaction.wrap(() => order.setPaymentStatus(Order.PAYMENT_STATUS_PAID));
+  const before = settlementState(order);
 
   sync(order, { payment: payment('AUTHORIZED') });
 
-  expect(write).not.toHaveBeenCalled();
+  expect(settlementState(order)).toEqual(before);
   expect(order.custom.moneiStatus).toBe('SUCCEEDED');
   expect(order.paymentStatus.value).toBe(Order.PAYMENT_STATUS_PAID);
 });
 
 test('a stale cancellation cannot fail a created order with a newer recorded charge', () => {
   const { order } = createOrder({ custom: { moneiStatus: 'SUCCEEDED' } });
-  const write = vi.spyOn(Transaction, 'wrap');
+  const before = settlementState(order);
 
   sync(order, { payment: payment('CANCELED'), reopenBasket: true });
 
-  expect(write).not.toHaveBeenCalled();
+  expect(settlementState(order)).toEqual(before);
   expect(order.status.value).toBe(Order.ORDER_STATUS_CREATED);
   expect(order.custom.moneiStatus).toBe('SUCCEEDED');
 });

@@ -1,5 +1,6 @@
 const { randomUUID } = require('node:crypto');
 const Basket = require('./Basket');
+const { assertActive } = require('../system/Transaction');
 
 class Order extends Basket {
   static ORDER_STATUS_CREATED = 0;
@@ -23,10 +24,10 @@ class Order extends Basket {
     this.orderToken = fields.orderToken ?? randomUUID();
     this.creationDate = fields.creationDate ?? new Date();
     this.notes = [];
-    this.setStatus(Order.ORDER_STATUS_CREATED);
-    this.setPaymentStatus(Order.PAYMENT_STATUS_NOTPAID);
-    this.setConfirmationStatus(Order.CONFIRMATION_STATUS_NOTCONFIRMED);
-    this.setExportStatus(Order.EXPORT_STATUS_NOTEXPORTED);
+    this.status = { value: Order.ORDER_STATUS_CREATED };
+    this.paymentStatus = { value: Order.PAYMENT_STATUS_NOTPAID };
+    this.confirmationStatus = { value: Order.CONFIRMATION_STATUS_NOTCONFIRMED };
+    this.exportStatus = { value: Order.EXPORT_STATUS_NOTEXPORTED };
   }
 
   getOrderNo() { return this.orderNo; }
@@ -35,11 +36,11 @@ class Order extends Basket {
   getPaymentStatus() { return this.paymentStatus; }
   getConfirmationStatus() { return this.confirmationStatus; }
   getExportStatus() { return this.exportStatus; }
-  setStatus(value) { this.status = { value }; }
-  setPaymentStatus(value) { this.paymentStatus = { value }; }
-  setConfirmationStatus(value) { this.confirmationStatus = { value }; }
-  setExportStatus(value) { this.exportStatus = { value }; }
-  addNote(subject, text) { this.notes.push({ subject, text }); }
+  setStatus(value) { assertActive(); this.status = { value }; }
+  setPaymentStatus(value) { assertActive(); this.paymentStatus = { value }; }
+  setConfirmationStatus(value) { assertActive(); this.confirmationStatus = { value }; }
+  setExportStatus(value) { assertActive(); this.exportStatus = { value }; }
+  addNote(subject, text) { assertActive(); this.notes.push({ subject, text }); }
 }
 
 module.exports = Order;

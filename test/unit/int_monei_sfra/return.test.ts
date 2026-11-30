@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 const load = createRequire(import.meta.url);
+const Transaction = load('dw/system/Transaction');
 const { runRoute } = load('server');
 const { currentContext } = load('../../dw/state');
 const controller = load('*/cartridge/controllers/Monei');
@@ -19,14 +20,14 @@ const registry = load('dw/svc/LocalServiceRegistry');
 
 const orderNo = '00001234';
 
-beforeEach(() => Site.current.setCustomPreferenceValue('moneiTestApiKey', 'fixture'));
+beforeEach(() => Transaction.wrap(() => Site.current.setCustomPreferenceValue('moneiTestApiKey', 'fixture')));
 afterEach(() => vi.restoreAllMocks());
 
 function createOrder(remember = true) {
   const basket = new Basket({ amount: 12.35, customerLocaleID: 'es_ES' });
   BasketMgr.setCurrentBasket(basket);
   const instrument = basket.createPaymentInstrument('MONEI_CARD', basket.totalGrossPrice);
-  instrument.paymentTransaction.setTransactionID('abc');
+  Transaction.wrap(() => instrument.paymentTransaction.setTransactionID('abc'));
   const order = OrderMgr.createOrder(basket, orderNo);
   Object.assign(order.custom, { moneiOrderId: 'stg_00001234', moneiMode: 'test', moneiPostAuth: 'approved' });
   if (remember) currentContext().session.privacy.moneiOrders = JSON.stringify([{ orderNo, orderToken: order.orderToken }]);
@@ -55,6 +56,19 @@ test('a shopper without the order in their session cannot read or advance it', (
   expect(exchange).not.toHaveBeenCalled();
 });
 
+test('a session record with valid JSON but the wrong shape is treated as an empty order history', () => {
+  currentContext().session.privacy.moneiOrders = '{"orderNo":"00001234"}';
+  expect(runReturn().template).toBe('monei/neutral');
+});
+
+test('a session read failure propagates instead of being treated as an empty order history', () => {
+  const unavailable = new Error('Session unavailable');
+  Object.defineProperty(currentContext().session.privacy, 'moneiOrders', {
+    get() { throw unavailable; },
+  });
+  expect(() => runReturn()).toThrow(unavailable);
+});
+
 test('the buyer whose callback recorded a decline is returned to the payment stage with a restored cart', () => {
   const { order, basket } = createOrder();
   sync(order, { payment: payment('FAILED') });
@@ -72,7 +86,7 @@ test('the buyer whose callback recorded a decline is returned to the payment sta
 
 test('a placed order uses the stored token for the confirmation POST', () => {
   const { order } = createOrder();
-  order.setStatus(Order.ORDER_STATUS_NEW);
+  Transaction.wrap(() => order.setStatus(Order.ORDER_STATUS_NEW));
   const getOrder = vi.spyOn(OrderMgr, 'getOrder');
   registry.mockService('monei.http', () => ({ statusCode: 503 }));
 
@@ -89,7 +103,7 @@ test('a placed order uses the stored token for the confirmation POST', () => {
 
 test('an order already failed by reconcile cannot reopen or replace the buyer’s newer basket', () => {
   const { order } = createOrder();
-  order.setStatus(Order.ORDER_STATUS_FAILED);
+  Transaction.wrap(() => order.setStatus(Order.ORDER_STATUS_FAILED));
   const otherBasket = new Basket({ amount: 4.20 });
   BasketMgr.setCurrentBasket(otherBasket);
   const fail = vi.spyOn(OrderMgr, 'failOrder');

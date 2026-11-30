@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 import { beforeEach, expect, test, vi } from 'vitest';
 
 const load = createRequire(import.meta.url);
+const Transaction = load('dw/system/Transaction');
 const { runRoute } = load('server');
 const { currentContext } = load('../../dw/state');
 const controller = load('*/cartridge/controllers/Monei');
@@ -17,14 +18,16 @@ const returnUrl = 'https://storefront.example/Monei-Return?orderID=00001234';
 const hostedUrl = 'https://pay.example/payment';
 
 beforeEach(() => {
-  Site.current.setCustomPreferenceValue('moneiTestApiKey', 'fixture');
-  Site.current.setCustomPreferenceValue('moneiOnsiteMethods', ['MONEI_CARD', 'MONEI_PAYPAL']);
+  Transaction.wrap(() => {
+    Site.current.setCustomPreferenceValue('moneiTestApiKey', 'fixture');
+    Site.current.setCustomPreferenceValue('moneiOnsiteMethods', ['MONEI_CARD', 'MONEI_PAYPAL']);
+  });
 });
 
 function createOrder({ method = 'MONEI_CARD', id = 'abc', inSession = true } = {}) {
   const basket = new Basket({ amount: 12.35 });
   const instrument = basket.createPaymentInstrument(method, basket.totalGrossPrice);
-  if (id) instrument.paymentTransaction.setTransactionID(id);
+  if (id) Transaction.wrap(() => instrument.paymentTransaction.setTransactionID(id));
   const order = OrderMgr.createOrder(basket, orderID);
   order.custom.moneiMode = 'test';
   order.custom.moneiTransactionType = 'SALE';
@@ -40,6 +43,9 @@ function getPay() {
   return runRoute(controller, 'Pay', { method: 'GET', querystring: { orderID } });
 }
 
+test('Pay rejects methods other than GET and POST with a renderable response', () => {
+  expect(runRoute(controller, 'Pay', { method: 'DELETE' })).toMatchObject({ statusCode: 405, body: {} });
+});
 test('posting a different order token with a remembered order does not open a payment', () => {
   createOrder();
   const exchange = vi.fn();
@@ -73,7 +79,7 @@ test('posting an onsite card order opens the card form instead of the hosted pag
 
 test('a hosted card order follows the hosted link instead of mounting CardInput', () => {
   createOrder();
-  Site.current.setCustomPreferenceValue('moneiOnsiteMethods', []);
+  Transaction.wrap(() => Site.current.setCustomPreferenceValue('moneiOnsiteMethods', []));
   registry.mockService('monei.http', () => paymentResponse({ type: 'CONFIRM', redirectUrl: hostedUrl }));
 
   expect(getPay()).toMatchObject({ statusCode: 302, redirectUrl: hostedUrl });
@@ -106,11 +112,11 @@ test('an unbound order remains pending while its create result is unknown', () =
 test('a PayPal authorization keeps its authorize intent after the merchant switches to SALE', () => {
   const order = createOrder({ method: 'MONEI_PAYPAL', id: '' });
   delete order.custom.moneiTransactionType;
-  Site.current.setCustomPreferenceValue('moneiTransactionType', 'AUTH');
+  Transaction.wrap(() => Site.current.setCustomPreferenceValue('moneiTransactionType', 'AUTH'));
   registry.mockService('monei.http', () => ({ statusCode: 200, text: '{"id":"abc","status":"PENDING"}' }));
   const result = authorize(order, order.getPaymentInstruments('MONEI_PAYPAL').toArray()[0], currentContext().request);
   expect(result).toEqual({ error: false });
-  Site.current.setCustomPreferenceValue('moneiTransactionType', 'SALE');
+  Transaction.wrap(() => Site.current.setCustomPreferenceValue('moneiTransactionType', 'SALE'));
   registry.mockService('monei.http', () => paymentResponse({ type: 'CONFIRM', redirectUrl: hostedUrl }));
 
   expect(getPay()).toMatchObject({ template: 'monei/pay', viewData: { transactionType: 'AUTH' } });

@@ -1,7 +1,8 @@
 const { createServer } = require('../../server');
 const server = createServer();
-const nextStep = (req, res, next) => next();
-
-server.get('Begin', nextStep);
+server.get('Begin', (req, res, next) => {
+  res.render('checkout/checkout');
+  next();
+});
 
 module.exports = server.exports();

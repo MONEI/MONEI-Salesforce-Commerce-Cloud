@@ -80,7 +80,10 @@ function runRoute(controller, name, fields = {}) {
   const events = new EventEmitter();
   let completed = false;
   let index = 0;
-  events.once('route:Complete', () => { completed = true; });
+  events.once('route:Complete', () => {
+    if (res.body === undefined && !res.template && !res.redirectUrl) throw new Error(`Route ${name} completed without rendering`);
+    completed = true;
+  });
 
   function next(error) {
     if (error) throw error;

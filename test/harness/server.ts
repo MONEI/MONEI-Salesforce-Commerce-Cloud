@@ -27,9 +27,11 @@ const authorization = Buffer.from(`Bearer ${token}`);
 const localPort = Number(new URL(localUrl).port);
 const notifyPaths = new Map<string, string[]>();
 installRequestGlobals();
-Site.current.setCustomPreferenceValue('moneiMode', 'test');
-Site.current.setCustomPreferenceValue('moneiTestApiKey', process.env.MONEI_TEST_API_KEY?.trim());
-Site.current.setCustomPreferenceValue('moneiTestAccountId', process.env.MONEI_TEST_ACCOUNT_ID?.trim());
+Transaction.wrap(() => {
+  Site.current.setCustomPreferenceValue('moneiMode', 'test');
+  Site.current.setCustomPreferenceValue('moneiTestApiKey', process.env.MONEI_TEST_API_KEY?.trim());
+  Site.current.setCustomPreferenceValue('moneiTestAccountId', process.env.MONEI_TEST_ACCOUNT_ID?.trim());
+});
 
 function send(response: ServerResponse, status: number, body?: object) {
   response.writeHead(status, body ? { 'Content-Type': 'application/json' } : {});
@@ -79,7 +81,7 @@ function createOrder(method: string, buyer: ReturnType<typeof CustomerMgr.create
     const result = checkout.authorize(order, instrument, context.request);
     if (order.custom.moneiOrderId) notifyPaths.set(order.custom.moneiOrderId, []);
     if (result.error) {
-      OrderMgr.failOrder(order, true);
+      Transaction.wrap(() => OrderMgr.failOrder(order, true));
       return null;
     }
     order.custom.moneiPostAuth = 'approved';
@@ -138,7 +140,8 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
     if (typeof preference?.name !== 'string' || !/^monei[A-Z][a-zA-Z0-9]*$/.test(preference.name) || !('value' in preference)) {
       return send(response, 400);
     }
-    Site.current.setCustomPreferenceValue(preference.name, preference.value);
+    const { name, value } = preference;
+    Transaction.wrap(() => Site.current.setCustomPreferenceValue(name, value));
     return send(response, 204);
   }
   if (pathname === '/_test/order/create' && request.method === 'POST') {
@@ -162,7 +165,7 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
     if (!credentials.accountId) {
       const result = api.allowedPaymentMethods(credentials.apiKey);
       if (!result.ok || result.body?.livemode !== false || !result.body?.accountId) return send(response, 502);
-      Site.current.setCustomPreferenceValue('moneiTestAccountId', result.body.accountId);
+      Transaction.wrap(() => Site.current.setCustomPreferenceValue('moneiTestAccountId', result.body.accountId));
     }
     const customerNo = `e2e-${randomBytes(8).toString('hex')}`;
     CustomerMgr.createCustomer(customerNo, { email: `${customerNo}@example.com`, firstName: 'Ana', lastName: 'Garcia' });

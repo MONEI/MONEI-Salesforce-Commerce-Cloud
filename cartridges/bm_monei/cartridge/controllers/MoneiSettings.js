@@ -20,7 +20,7 @@ function parameter(name) {
     return (request.httpParameterMap.get(name).stringValue || '').trim();
 }
 
-function render(notice = {}) {
+function render(notice) {
     const site = Site.current;
     const siteModes = modes.map(({ id, preference }) => ({
         id,
@@ -62,24 +62,38 @@ function save() {
         return refuse(400, 'settings.invalid');
     }
 
+    const site = Site.current;
     const credentials = modes.map(({ id, preference }) => ({
+        id,
         preference,
-        accountId: parameter(id + 'AccountId'),
         key: parameter(id + 'ApiKey'),
-        keyPrefix: `pk_${id}_`,
+        storedKey: site.getCustomPreferenceValue(preference + 'ApiKey'),
+        accountId: site.getCustomPreferenceValue(preference + 'AccountId'),
     }));
-    if (credentials.some(({ key, keyPrefix }) => key && (!key.startsWith(keyPrefix) || key === keyPrefix || /\s/.test(key)))) {
+    if (credentials.some(({ id, key }) => {
+        const prefix = `pk_${id}_`;
+        return key && (!key.startsWith(prefix) || key === prefix || /\s/.test(key));
+    })) {
         return refuse(400, 'settings.keyFormat');
     }
-    for (const { key } of credentials) {
-        if (key) {
-            const result = api.allowedPaymentMethods(key);
-            if (result.status === 401 || result.status === 403) return refuse(400, 'settings.keyRejected');
-            if (!result.ok && result.status !== 400) return refuse(503, 'settings.unreachable');
+    const active = credentials.find(({ id }) => id === mode);
+    if (!active.key && !active.storedKey) return refuse(400, 'settings.keyRequired');
+
+    for (const entry of credentials) {
+        const key = entry.key || (entry === active && !entry.accountId && entry.storedKey);
+        if (!key) continue;
+
+        const result = api.allowedPaymentMethods(key);
+        if (result.status === 401 || result.status === 403) return refuse(400, 'settings.keyRejected');
+        if (!result.ok && result.status !== 400) return refuse(503, 'settings.unreachable');
+
+        const accountId = result.body && result.body.accountId;
+        if (typeof accountId !== 'string' || !accountId.trim() || result.body.livemode !== (entry.id === 'live')) {
+            return refuse(400, 'settings.accountUnverified');
         }
+        entry.verifiedAccountId = accountId;
     }
 
-    const site = Site.current;
     const methods = request.httpParameterMap.get('onsiteMethods');
     const onsiteMethods = config.onsiteMethods.filter((method) => methods.containsStringValue(method));
     try {
@@ -88,9 +102,9 @@ function save() {
             site.setCustomPreferenceValue('moneiTransactionType', transactionType);
             site.setCustomPreferenceValue('moneiOnsiteMethods', onsiteMethods);
             site.setCustomPreferenceValue('moneiOrderIdPrefix', orderIdPrefix);
-            credentials.forEach(({ preference, accountId, key }) => {
-                if (key || !config.isConnectKey(site.getCustomPreferenceValue(preference + 'ApiKey'))) {
-                    site.setCustomPreferenceValue(preference + 'AccountId', accountId);
+            credentials.forEach(({ preference, verifiedAccountId, key, storedKey }) => {
+                if (verifiedAccountId && (key || storedKey === site.getCustomPreferenceValue(preference + 'ApiKey'))) {
+                    site.setCustomPreferenceValue(preference + 'AccountId', verifiedAccountId);
                 }
                 if (key) {
                     site.setCustomPreferenceValue(preference + 'ApiKey', key);

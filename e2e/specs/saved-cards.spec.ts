@@ -16,6 +16,8 @@ test('saves a card after 3DS, pays with it, and revokes the token on deletion', 
   const profile = await harness('/_test/profile/create', {});
   expect(profile.status).toBe(201);
   const { customerNo } = await profile.json() as { customerNo: string };
+  let deletion: Response;
+  let cleanup: Response;
   try {
     const first = await openHosted(page, 'MONEI_CARD', customerNo, true);
     await payCardOnHostedPage(page);
@@ -45,7 +47,12 @@ test('saves a card after 3DS, pays with it, and revokes the token on deletion', 
     expect(revoked.status).toBe(400);
     expect(await revoked.json()).toEqual({ message: 'Invalid payment method' });
   } finally {
-    expect((await harness('/_test/profile/delete', { customerNo })).status).toBe(204);
-    expect((await harness('/_test/job/customerCleanup', {})).status).toBe(204);
+    try {
+      deletion = await harness('/_test/profile/delete', { customerNo });
+    } finally {
+      cleanup = await harness('/_test/job/customerCleanup', {});
+    }
   }
+  expect(deletion.status).toBe(204);
+  expect(cleanup.status).toBe(204);
 });

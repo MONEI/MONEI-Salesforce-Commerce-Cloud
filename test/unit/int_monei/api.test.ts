@@ -2,6 +2,7 @@ import { createRequire } from 'node:module';
 import { afterEach, expect, test, vi } from 'vitest';
 
 const loadCartridgeModule = createRequire(import.meta.url);
+const Transaction = loadCartridgeModule('dw/system/Transaction');
 const registry = loadCartridgeModule('dw/svc/LocalServiceRegistry');
 const Site = loadCartridgeModule('dw/system/Site');
 const api = loadCartridgeModule('*/cartridge/scripts/monei/api');
@@ -16,9 +17,11 @@ test('a test-mode request cannot replace the live Authorization key for subseque
   const exchange = vi.fn(() => ({ statusCode: 200, text: '{"id":"payment-id"}' }));
   registry.mockService('monei.http', exchange, baseUrl);
   const site = Site.current;
-  site.setCustomPreferenceValue('moneiMode', { value: 'live' });
-  site.setCustomPreferenceValue('moneiLiveApiKey', 'pk_live_fixture');
-  site.setCustomPreferenceValue('moneiTestApiKey', 'pk_test_fixture');
+  Transaction.wrap(() => {
+    site.setCustomPreferenceValue('moneiMode', { value: 'live' });
+    site.setCustomPreferenceValue('moneiLiveApiKey', 'pk_live_fixture');
+    site.setCustomPreferenceValue('moneiTestApiKey', 'pk_test_fixture');
+  });
 
   api.getPayment(config.credentials(config.mode()).apiKey, 'live-payment');
   api.getPayment(config.credentials('test').apiKey, 'test-payment');
@@ -62,11 +65,14 @@ test('a duplicate-order refusal preserves the MONEI message used by order operat
   });
 });
 
-test('service communication omits keys, payment tokens, and buyer emails from a payment lookup', () => {
+test.each([
+  ['request-123', 'request-123'],
+  ['contains a space', '-'],
+])('service communication retains only a safe request ID (%s)', (requestId, expectedId) => {
   const exchange = vi.fn(() => ({
     statusCode: 200,
     text: JSON.stringify({
-      requestId: 'request-123',
+      requestId,
       paymentToken: 'fixture-token',
       customer: { email: 'buyer@example.invalid' },
       echoedKey: 'pk_test_x',
@@ -79,7 +85,10 @@ test('service communication omits keys, payment tokens, and buyer emails from a 
 
   const [, callbacks] = createService.mock.calls[0];
   expect(callbacks.getRequestLogMessage({ Authorization: 'pk_test_x' })).toBe('GET /payments/{id} - -');
-  expect(callbacks.getResponseLogMessage(exchange.mock.results[0].value)).toBe('GET /payments/{id} 200 request-123');
+  const responseLog = `GET /payments/{id} 200 ${expectedId}`;
+  expect(callbacks.getResponseLogMessage(exchange.mock.results[0].value)).toBe(responseLog);
+  expect(callbacks.filterLogMessage(responseLog)).toBe(responseLog);
+  expect(callbacks.filterLogMessage(exchange.mock.results[0].value.text)).toBe('GET /payments/{id} - -');
 });
 
 test('deleting a saved card handles a 204 and keeps the token out of communication URLs', () => {
@@ -99,4 +108,9 @@ test('a transport exception returns status 0 so checkout can keep the order pend
   registry.mockService('monei.http', () => { throw new Error('socket timed out'); }, baseUrl);
 
   expect(api.createPayment('pk_test_fixture', { orderId: 'X' })).toEqual({ ok: false, status: 0 });
+});
+
+test('a non-HTTP service error is normalized to a retryable status', () => {
+  registry.mockService('monei.http', () => ({ statusCode: 700 }), baseUrl);
+  expect(api.getPayment('pk_test_fixture', 'fixture-payment')).toEqual({ ok: false, status: 0 });
 });

@@ -1,6 +1,7 @@
 const { randomUUID } = require('node:crypto');
 const ArrayList = require('../util/ArrayList');
 const { state } = require('../state');
+const { assertActive } = require('../system/Transaction');
 
 class CustomerPaymentInstrument {
   constructor(paymentMethod) {
@@ -11,11 +12,11 @@ class CustomerPaymentInstrument {
 
   getUUID() { return this.UUID; }
   getPaymentMethod() { return this.paymentMethod; }
-  setCreditCardType(value) { this.creditCardType = value; }
-  setCreditCardNumber(value) { this.creditCardNumberLastDigits = value.slice(-4); }
-  setCreditCardExpirationMonth(value) { this.creditCardExpirationMonth = value; }
-  setCreditCardExpirationYear(value) { this.creditCardExpirationYear = value; }
-  setCreditCardToken(value) { this.creditCardToken = value; }
+  setCreditCardType(value) { assertActive(); this.creditCardType = value; }
+  setCreditCardNumber(value) { assertActive(); this.creditCardNumberLastDigits = value.slice(-4); }
+  setCreditCardExpirationMonth(value) { assertActive(); this.creditCardExpirationMonth = value; }
+  setCreditCardExpirationYear(value) { assertActive(); this.creditCardExpirationYear = value; }
+  setCreditCardToken(value) { assertActive(); this.creditCardToken = value; }
 }
 
 class Wallet {

@@ -1,4 +1,5 @@
 const { state, currentContext } = require('../state');
+const { assertActive } = require('./Transaction');
 
 module.exports = class Site {
   constructor(id) {
@@ -11,8 +12,11 @@ module.exports = class Site {
   getID() { return this.ID; }
   getName() { return this.name; }
   getHttpsHostName() { return this.httpsHostName; }
-  getCustomPreferenceValue(name) { return this.preferences.custom[name] ?? null; }
-  setCustomPreferenceValue(name, value) { this.preferences.custom[name] = value; }
+  getCustomPreferenceValue(name) {
+    const value = this.preferences.custom[name] ?? null;
+    return typeof value === 'string' && (name === 'moneiMode' || name === 'moneiTransactionType') ? { value } : value;
+  }
+  setCustomPreferenceValue(name, value) { assertActive(); this.preferences.custom[name] = value; }
 
   static get current() {
     const { siteId } = currentContext();

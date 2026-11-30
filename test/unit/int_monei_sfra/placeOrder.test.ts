@@ -33,8 +33,10 @@ beforeEach(() => {
   }
   PaymentMgr.registerPaymentProcessor('MONEI');
   PaymentMgr.registerPaymentMethod('MONEI_CARD', { processorId: 'MONEI' });
-  Site.current.setCustomPreferenceValue('moneiTestApiKey', 'fixture');
-  Site.current.setCustomPreferenceValue('moneiTestAccountId', 'acct-test');
+  Transaction.wrap(() => {
+    Site.current.setCustomPreferenceValue('moneiTestApiKey', 'fixture');
+    Site.current.setCustomPreferenceValue('moneiTestAccountId', 'acct-test');
+  });
   currentContext().request.httpHeaders = { 'X-Requested-With': 'XMLHttpRequest' };
 });
 
@@ -52,7 +54,7 @@ function startSavedCardBasket() {
   const mapping = CustomObjectMgr.createCustomObject('MoneiCustomer', 'customer-fixture_acct-test_test');
   Object.assign(mapping.custom, { customerNo: 'customer-fixture', accountId: 'acct-test', mode: 'test', moneiCustomerId: 'linked-buyer' });
   const entry = customer.profile.wallet.createPaymentInstrument('MONEI_CARD');
-  entry.setCreditCardToken('wallet-fixture');
+  Transaction.wrap(() => entry.setCreditCardToken('wallet-fixture'));
   Object.assign(entry.custom, { moneiMode: 'test', moneiAccountId: 'acct-test' });
   const { instrument } = startBasket('MONEI_CARD', { customer });
   instrument.custom.moneiSavedCardUUID = entry.UUID;
@@ -98,6 +100,18 @@ test('a cross-site form without the AJAX header cannot create an order', () => {
 
   expect(runPlaceOrder().statusCode).toBe(403);
   expect(OrderMgr.getOrder(created)).toBeNull();
+});
+
+test('a stale MONEI instrument alongside a native card is removed before either can be charged', () => {
+  const { basket } = startBasket();
+  const nativeCard = basket.createPaymentInstrument('CREDIT_CARD', basket.totalGrossPrice);
+  const exchange = vi.fn();
+  registry.mockService('monei.http', exchange);
+
+  expect(runPlaceOrder().body).toMatchObject({ error: true, errorStage: { stage: 'payment', step: 'paymentInstrument' } });
+  expect(basket.getPaymentInstruments().toArray()).toEqual([nativeCard]);
+  expect(OrderMgr.getOrder(created)).toBeNull();
+  expect(exchange).not.toHaveBeenCalled();
 });
 
 test('a session with a previous fraud refusal cannot retry PlaceOrder', () => {
@@ -196,6 +210,7 @@ test('post-auth refusal cancels a pending payment before failing the order', () 
   expect(runPlaceOrder().body).toEqual(refusal);
   expect(exchange).toHaveBeenCalledWith(expect.objectContaining({ method: 'POST', url: '/payments/abc/cancel' }));
   expect(OrderMgr.getOrder(created).status.value).toBe(Order.ORDER_STATUS_FAILED);
+  expect(OrderMgr.getOrder(created).custom.moneiPostAuth).toBe('refused');
   expect(BasketMgr.getCurrentBasket()).toBe(basket);
   expect(currentContext().session.privacy.moneiOrders).toBeUndefined();
 });
@@ -224,14 +239,36 @@ test('post-auth refusal preserves an authorization that settled after the pendin
   expect(Logger.entries).toContainEqual(expect.objectContaining({ level: 'fatal', message: expect.stringContaining('refund needed') }));
 });
 
-test('a truthy merchant error string refuses the payment like a boolean error', () => {
+test.each([
+  ['PENDING', 'Post-auth cancellation failed'],
+  ['PENDING_PROCESSING', 'while payment was processing'],
+])('a refused payment in %s that cannot be cancelled alerts the merchant', (status, alert) => {
   startBasket();
-  const exchange = pendingPayment();
-  postAuth(() => ({ error: 'blocked' }));
+  const exchange = vi.fn().mockReturnValueOnce(payment('PENDING')).mockReturnValueOnce(payment(status))
+    .mockReturnValueOnce({ statusCode: 503 });
+  registry.mockService('monei.http', exchange);
+  postAuth();
 
-  expect(runPlaceOrder().body).toEqual({ error: 'blocked' });
-  expect(exchange).toHaveBeenCalledWith(expect.objectContaining({ method: 'POST', url: '/payments/abc/cancel' }));
-  expect(OrderMgr.getOrder(created).status.value).toBe(Order.ORDER_STATUS_FAILED);
+  expect(runPlaceOrder().body).toEqual(refusal);
+  expect(OrderMgr.getOrder(created).custom.moneiPostAuth).toBe('refused');
+  expect(Logger.entries).toContainEqual(expect.objectContaining({ level: 'fatal', message: expect.stringContaining(alert) }));
+});
+
+test('a post-auth refusal still blocks placement when Salesforce cannot fail the order', () => {
+  startBasket();
+  const Status = load('dw/system/Status');
+  vi.spyOn(OrderMgr, 'failOrder').mockReturnValue(new Status(Status.ERROR, 'FAIL_ORDER_ERROR'));
+  registry.mockService('monei.http', () => payment('SUCCEEDED'));
+  postAuth();
+
+  expect(runPlaceOrder().body).toEqual(refusal);
+  const order = OrderMgr.getOrder(created);
+  expect(order.custom.moneiPostAuth).toBe('refused');
+  expect(sync(order, { payment: JSON.parse(payment('SUCCEEDED').text) }).postAuthPending).toBe(false);
+  expect(order.status.value).toBe(Order.ORDER_STATUS_CREATED);
+  expect(Logger.entries).toContainEqual(expect.objectContaining({
+    level: 'fatal', message: expect.stringContaining('Could not fail MONEI order'),
+  }));
 });
 
 test('an approved post-auth hook hands off to Monei-Pay without placing the order', () => {
@@ -257,7 +294,7 @@ test('concurrent callback recording cannot strand an approved, paid order behind
   startBasket();
   registry.mockService('monei.http', () => payment('PENDING'));
   postAuth(() => {
-    Transaction.conflictOnCommit(5, () => sync(OrderMgr.getOrder(created), { payment: JSON.parse(payment('SUCCEEDED').text) }));
+    Transaction.conflictOnCommit(1, () => sync(OrderMgr.getOrder(created), { payment: JSON.parse(payment('SUCCEEDED').text) }));
     return { error: false };
   });
 
@@ -302,6 +339,7 @@ test('a post-auth refusal after authorization failure is returned without failin
   expect(runPlaceOrder().body).toEqual({ error: true, errorMessage: 'x' });
   expect(hook).toHaveBeenCalledOnce();
   expect(fail).toHaveBeenCalledExactlyOnceWith(OrderMgr.getOrder(created), true);
+  expect(OrderMgr.getOrder(created).custom.moneiPostAuth).toBe('refused');
   expect(exchange).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ method: 'POST', url: '/payments' }));
   expect(currentContext().session.privacy.moneiOrders).toBeUndefined();
 });

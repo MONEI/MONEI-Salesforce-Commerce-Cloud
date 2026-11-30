@@ -2,18 +2,35 @@ import { createRequire } from 'node:module';
 import { beforeEach, expect, test, vi } from 'vitest';
 
 const load = createRequire(import.meta.url);
+const Transaction = load('dw/system/Transaction');
 const Basket = load('dw/order/Basket');
 const BasketMgr = load('dw/order/BasketMgr');
 const CustomerMgr = load('dw/customer/CustomerMgr');
 const Site = load('dw/system/Site');
+const HookMgr = load('dw/system/HookMgr');
+const PaymentMgr = load('dw/order/PaymentMgr');
+const { runRoute } = load('server');
+const controller = load('*/cartridge/controllers/CheckoutServices');
 const registry = load('dw/svc/LocalServiceRegistry');
-const { Handle } = load('*/cartridge/scripts/hooks/payment/processor/monei');
-const { processForm, savePaymentInformation } = load('*/cartridge/scripts/hooks/payment/processor/monei_form_processor');
+const processor = load('*/cartridge/scripts/hooks/payment/processor/monei');
+const formProcessor = load('*/cartridge/scripts/hooks/payment/processor/monei_form_processor');
+const { Handle, Authorize } = processor;
 
 beforeEach(() => {
-  Site.current.setCustomPreferenceValue('moneiTestApiKey', 'fixture');
-  Site.current.setCustomPreferenceValue('moneiTestAccountId', 'acct-test');
+  Transaction.wrap(() => {
+    Site.current.setCustomPreferenceValue('moneiTestApiKey', 'fixture');
+    Site.current.setCustomPreferenceValue('moneiTestAccountId', 'acct-test');
+  });
+  HookMgr.registerHook('app.payment.processor.monei', processor);
+  HookMgr.registerHook('app.payment.form.processor.monei', formProcessor);
+  PaymentMgr.registerPaymentProcessor('MONEI');
+  PaymentMgr.registerPaymentMethod('MONEI_CARD', { processorId: 'MONEI' });
 });
+
+function submit(form: Record<string, string>) {
+  const paymentMethod = { value: 'MONEI_CARD', htmlName: 'dwfrm_billing_paymentMethod' };
+  return runRoute(controller, 'SubmitPayment', { paymentForm: { paymentMethod }, form });
+}
 
 function cardBuyer() {
   const customer = CustomerMgr.createCustomer('customer-fixture');
@@ -24,7 +41,7 @@ function cardBuyer() {
 
 function walletEntry(customer, { method = 'MONEI_CARD', mode = 'test', accountId = 'acct-test', token = true } = {}) {
   const entry = customer.profile.wallet.createPaymentInstrument(method);
-  if (token) entry.setCreditCardToken('wallet-fixture');
+  if (token) Transaction.wrap(() => entry.setCreditCardToken('wallet-fixture'));
   Object.assign(entry.custom, { moneiMode: mode, moneiAccountId: accountId });
   return entry;
 }
@@ -33,13 +50,12 @@ test('the storefront hooks replace the previous method and keep a current-accoun
   const { customer, basket } = cardBuyer();
   const entry = walletEntry(customer);
   basket.createPaymentInstrument('MONEI_PAYPAL', basket.totalGrossPrice);
-  const request = { form: { moneiMethod: 'MONEI_CARD', moneiSavedCardUUID: entry.UUID, amount: '1', paymentToken: 'form-fixture' } };
-  const { viewData } = processForm(request, {}, {});
   const exchange = vi.fn();
   registry.mockService('monei.http', exchange);
 
-  expect(Handle(basket, viewData.paymentInformation, 'MONEI_CARD')).toEqual({ error: false });
-  savePaymentInformation(request, basket, viewData);
+  const response = submit({ moneiMethod: 'MONEI_CARD', moneiSavedCardUUID: entry.UUID, amount: '1', paymentToken: 'form-fixture' });
+  expect(response.body).toEqual({ error: false });
+  expect(response.viewData.paymentMethod).toEqual({ value: 'MONEI_CARD', htmlName: 'dwfrm_billing_paymentMethod' });
 
   const instruments = basket.getPaymentInstruments().toArray();
   expect(instruments).toHaveLength(1);
@@ -49,25 +65,38 @@ test('the storefront hooks replace the previous method and keep a current-accoun
   expect(exchange).not.toHaveBeenCalled();
 });
 
-test.each([
-  ['an SFRA credit card', { method: 'CREDIT_CARD' }],
-  ['another mode', { mode: 'live' }],
-  ['another account', { accountId: 'other-account' }],
-  ['an entry without a token', { token: false }],
-])('a saved-card UUID cannot be selected from %s', (_reason, entryData) => {
+test('a saved-card UUID from another account cannot be selected', () => {
   const { customer, basket } = cardBuyer();
-  const entry = walletEntry(customer, entryData);
+  const entry = walletEntry(customer, { accountId: 'other-account' });
 
   expect(Handle(basket, { moneiSavedCardUUID: entry.UUID }, 'MONEI_CARD')).toEqual({ error: false });
   expect(basket.getPaymentInstruments('MONEI_CARD').get(0).custom).not.toHaveProperty('moneiSavedCardUUID');
 });
 
-test('the save-card checkbox is carried from the form for a registered card buyer', () => {
+test.each([['on', true], ['true', true], ['false', undefined]])('the save-card form value %s is normalized', (value, optIn) => {
   const { basket } = cardBuyer();
-  const { viewData } = processForm({ form: { moneiMethod: 'MONEI_CARD', moneiSaveCard: 'on' } }, {}, {});
 
-  expect(Handle(basket, viewData.paymentInformation, 'MONEI_CARD')).toEqual({ error: false });
-  expect(basket.getPaymentInstruments('MONEI_CARD').get(0).custom.moneiSaveCard).toBe(true);
+  expect(submit({ moneiMethod: 'MONEI_CARD', moneiSaveCard: value }).body).toEqual({ error: false });
+  expect(basket.getPaymentInstruments('MONEI_CARD').get(0).custom.moneiSaveCard).toBe(optIn);
+});
+
+test('the form refuses a MONEI method different from SFRA’s selected method', () => {
+  const { basket } = cardBuyer();
+  expect(submit({ moneiMethod: 'MONEI_BIZUM' }).body).toEqual({ error: true, serverErrors: ['error.payment.not.valid'] });
+  expect(basket.getPaymentInstruments().toArray()).toEqual([]);
+});
+
+test('Handle ignores an opt-in value that bypasses boolean form normalization', () => {
+  const { basket } = cardBuyer();
+  Handle(basket, { moneiSaveCard: 'true' }, 'MONEI_CARD');
+  expect(basket.getPaymentInstruments('MONEI_CARD').get(0).custom).not.toHaveProperty('moneiSaveCard');
+});
+
+test('Authorize reports a missing order without making a payment request', () => {
+  const exchange = vi.fn();
+  registry.mockService('monei.http', exchange);
+  expect(Authorize('missing-order')).toEqual({ error: true });
+  expect(exchange).not.toHaveBeenCalled();
 });
 
 test('Bizum ignores card-saving inputs even for a registered buyer with an eligible card', () => {

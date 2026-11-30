@@ -18,9 +18,12 @@ const now = new Date('2026-11-30T12:00:00Z');
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(now);
-  Site.current.setCustomPreferenceValue('moneiTestApiKey', 'pk_test_fixture');
+  Transaction.wrap(() => Site.current.setCustomPreferenceValue('moneiTestApiKey', 'pk_test_fixture'));
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 function createOrder(orderNo: string, ageMinutes: number, {
   status = Order.ORDER_STATUS_CREATED, paymentStatus = 'PENDING', bound = true, saved = false,
@@ -28,10 +31,10 @@ function createOrder(orderNo: string, ageMinutes: number, {
 } = {}) {
   const basket = new Basket({ amount: 12.35, creationDate: new Date(now.getTime() - ageMinutes * 60_000) });
   const instrument = basket.createPaymentInstrument(method, basket.totalGrossPrice);
-  if (bound) instrument.paymentTransaction.setTransactionID(`payment-${orderNo}`);
+  if (bound) instrument.paymentTransaction.transactionID = `payment-${orderNo}`;
   if (saved) instrument.custom.moneiSavedCardUUID = 'saved-card-fixture';
   const order = OrderMgr.createOrder(basket, orderNo);
-  order.setStatus(status);
+  order.status = { value: status };
   Object.assign(order.custom, {
     moneiOrderId: orderNo, moneiStatus: paymentStatus, moneiMode: 'test', moneiPostAuth: 'approved', ...custom,
   });
@@ -105,6 +108,20 @@ test('unbound orders get one hour to recover and abandoned saved-card charges al
   expect(Logger.entries.filter((entry) => entry.level === 'fatal')).toEqual([
     expect.objectContaining({ message: 'MONEI order saved-card may be charged, check MONEI' }),
   ]);
+});
+
+test('reconcile does not abandon an order bound by a callback after the scan read it', () => {
+  const scanned = createOrder('callback-won', 61, { bound: false });
+  const current = new Order(scanned.orderNo, { orderToken: scanned.orderToken, custom: { ...scanned.custom } });
+  const transaction = current.createPaymentInstrument('MONEI_CARD', current.totalGrossPrice).paymentTransaction;
+  Transaction.wrap(() => transaction.setTransactionID('callback-payment'));
+  vi.spyOn(OrderMgr, 'getOrder').mockReturnValue(current);
+
+  execute();
+
+  expect(current.status.value).toBe(Order.ORDER_STATUS_CREATED);
+  expect(scanned.status.value).toBe(Order.ORDER_STATUS_CREATED);
+  expect(transaction.transactionID).toBe('callback-payment');
 });
 
 test('a saved card removed before Authorize does not cause a false abandoned-charge alert', () => {

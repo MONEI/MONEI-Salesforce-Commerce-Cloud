@@ -43,6 +43,12 @@ function literal(node: ts.Node | undefined) {
   return node && ts.isStringLiteralLike(node) ? node.text : undefined;
 }
 
+function messageIds(node: ts.Expression | undefined): string[] {
+  if (node && ts.isConditionalExpression(node)) return [...messageIds(node.whenTrue), ...messageIds(node.whenFalse)];
+  const id = literal(node);
+  return id === undefined ? [] : [id];
+}
+
 function receiverName(node: ts.Expression) {
   if (ts.isIdentifier(node)) return node.text;
   if (ts.isPropertyAccessExpression(node)) return node.name.text;
@@ -64,6 +70,7 @@ for (const file of globSync('cartridges/*/cartridge/**/*.{js,isml}', { exclude: 
   const script = file.endsWith('.isml') ? templateScripts(source) : source;
   const tree = ts.createSourceFile(file, script, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS);
   const imports = new Map<string, string>();
+  const addMessages = (bundle: string, ids: string[]) => ids.forEach((id) => references.push({ kind: 'message', id, bundle, file }));
 
   function visit(node: ts.Node) {
     if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && ts.isCallExpression(node.initializer)) {
@@ -91,8 +98,22 @@ for (const file of globSync('cartridges/*/cartridge/**/*.{js,isml}', { exclude: 
       } else if (id !== undefined && api === 'LocalServiceRegistry' && method === 'createService') {
         references.push({ kind: 'service', id, file });
       } else if (id !== undefined && bundle && api === 'Resource' && method === 'msg' && Object.hasOwn(bundles, bundle)) {
-        references.push({ kind: 'message', id, bundle, file });
+        addMessages(bundle, [id]);
       }
+    }
+
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression)) {
+      const call = node.expression.text;
+      if (file.endsWith('/operations.js')) {
+        if (call === 'refused') addMessages('monei_bm', messageIds(node.arguments[0]));
+        if (call === 'operate') addMessages('monei_bm', messageIds(node.arguments[1]).map((action) => `operation.${action}.ok`));
+      }
+      if (file.endsWith('/MoneiSettings.js') && call === 'refuse') addMessages('monei_bm', messageIds(node.arguments[1]));
+    }
+
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken
+      && node.left.getText(tree) === 'session.privacy.moneiError') {
+      addMessages('monei', messageIds(node.right));
     }
 
     ts.forEachChild(node, visit);
@@ -150,8 +171,9 @@ test('hook registrations point to existing cartridge scripts', () => {
 
 test('job steps point to existing script modules', () => {
   const file = 'metadata/jobs.xml';
-  if (!isFile(file)) return;
-  const steps = xml(file).matchAll(/<step\s([^>]*\btype\s*=\s*(["'])ExecuteScriptModule\2[^>]*)>([\s\S]*?)<\/step>/g);
+  expect(isFile(file)).toBe(true);
+  const steps = [...xml(file).matchAll(/<step\s([^>]*\btype\s*=\s*(["'])ExecuteScriptModule\2[^>]*)>([\s\S]*?)<\/step>/g)];
+  expect(steps).toHaveLength(2);
   for (const [, attributes, , parameters] of steps) {
     const path = /<parameter\s[^>]*\bname\s*=\s*(["'])ExecuteScriptModule\.Module\1[^>]*>([^<]*)<\/parameter>/
       .exec(parameters)?.[2].trim();
@@ -159,6 +181,15 @@ test('job steps point to existing script modules', () => {
   }
 });
 
+test('both imported MONEI jobs are scheduled for every day of the week', () => {
+  const jobs = [...xml('metadata/jobs.xml').matchAll(/<job\b[^>]*\bjob-id="([^"]+)"[^>]*>([\s\S]*?)<\/job>/g)];
+  expect(jobs.map(([, id]) => id)).toEqual(['MONEI-Reconcile', 'MONEI-CustomerCleanup']);
+  const week = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  for (const [, id, body] of jobs) {
+    const recurrence = /<run-recurring enabled="true">\s*<recurrence>([\s\S]*?)<\/recurrence>/.exec(body)?.[1] ?? '';
+    expect([...recurrence.matchAll(/<weekday>(\w+)<\/weekday>/g)].map(([, day]) => day), id).toEqual(week);
+  }
+});
 test('the version used by the MONEI User-Agent matches the package version', () => {
   const require = createRequire(import.meta.url);
   const version = require('../../cartridges/int_monei/cartridge/scripts/monei/version.js');

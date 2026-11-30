@@ -1,8 +1,7 @@
 const Order = require('./Order');
 const BasketMgr = require('./BasketMgr');
 const Status = require('../system/Status');
-const SeekableIterator = require('../util/SeekableIterator');
-const { compile, sortOrders } = require('./orderQuery');
+const { compile } = require('./orderQuery');
 const { state, currentContext } = require('../state');
 
 function registerOrder(order, basket = null) {
@@ -75,15 +74,8 @@ function matchingRecords(query, parameters) {
   return [...state.orders.values()].filter((record) => record.siteId === siteId && matches(record.order));
 }
 
-function searchOrders(query, sort, ...parameters) {
-  const records = matchingRecords(query, parameters);
-  records.forEach(assertStorefrontAccess);
-  const orders = sortOrders(records.map(({ order }) => order), sort);
-  return new SeekableIterator(orders.slice(0, 1000));
-}
-
 function processOrders(callback, query, ...parameters) {
   for (const { order } of matchingRecords(query, parameters)) callback(order);
 }
 
-module.exports = { registerOrder, getOrder, createOrder, placeOrder, failOrder, searchOrders, processOrders };
+module.exports = { registerOrder, getOrder, createOrder, placeOrder, failOrder, processOrders };

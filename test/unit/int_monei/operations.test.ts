@@ -2,22 +2,24 @@ import { createRequire } from 'node:module';
 import { afterEach, expect, test, vi } from 'vitest';
 
 const load = createRequire(import.meta.url);
+const Transaction = load('dw/system/Transaction');
 const Basket = load('dw/order/Basket');
 const Order = load('dw/order/Order');
 const OrderMgr = load('dw/order/OrderMgr');
 const Site = load('dw/system/Site');
+const Logger = load('dw/system/Logger');
 const api = load('*/cartridge/scripts/monei/api');
 const { capture, cancel, refund } = load('*/cartridge/scripts/monei/operations');
 
 function orderFor(status = Order.ORDER_STATUS_NEW) {
-  Site.current.setCustomPreferenceValue('moneiTestApiKey', 'fixture-test-key');
+  Transaction.wrap(() => Site.current.setCustomPreferenceValue('moneiTestApiKey', 'fixture-test-key'));
   const basket = new Basket({ amount: 10 });
   basket.createPaymentInstrument('MONEI_CARD', basket.totalGrossPrice);
   const order = OrderMgr.createOrder(basket, '00001234');
   order.custom.moneiMode = 'test';
   order.custom.moneiPostAuth = 'approved';
-  order.getPaymentInstruments('MONEI_CARD').get(0).paymentTransaction.setTransactionID('fixture-payment');
-  order.setStatus(status);
+  Transaction.wrap(() => order.getPaymentInstruments('MONEI_CARD').get(0).paymentTransaction.setTransactionID('fixture-payment'));
+  Transaction.wrap(() => order.setStatus(status));
   return order;
 }
 
@@ -37,7 +39,7 @@ test('an unconfirmed capture leaves the order and its notes unchanged', () => {
   existingPayment('AUTHORIZED');
   vi.spyOn(api, 'capturePayment').mockReturnValue({ ok: true, body: payment('CANCELED') });
 
-  expect(capture(order)).toEqual({ ok: false, messageKey: 'operation.unconfirmed', params: [] });
+  expect(capture(order)).toEqual({ ok: false, messageKey: 'operation.unconfirmed' });
   expect(order.paymentStatus.value).toBe(Order.PAYMENT_STATUS_NOTPAID);
   expect(order.custom.moneiStatus).toBe('AUTHORIZED');
   expect(order.notes).toEqual([]);
@@ -53,7 +55,7 @@ test('a payment captured in the dashboard syncs without another capture POST', (
   expect(order.paymentStatus.value).toBe(Order.PAYMENT_STATUS_PAID);
 });
 
-test.each([['CREATED', Order.ORDER_STATUS_CREATED], ['CANCELLED', Order.ORDER_STATUS_CANCELLED]])(
+test.each([['CREATED', Order.ORDER_STATUS_CREATED], ['CANCELLED', Order.ORDER_STATUS_CANCELLED], ['FAILED', Order.ORDER_STATUS_FAILED]])(
   'capture refuses a %s order before looking up its payment', (_name, status) => {
     const order = orderFor(status);
     const get = existingPayment('AUTHORIZED');
@@ -65,10 +67,38 @@ test.each([['CREATED', Order.ORDER_STATUS_CREATED], ['CANCELLED', Order.ORDER_ST
   },
 );
 
+test('a successful remote refund survives a failed local sync and an audit commit conflict', () => {
+  const order = orderFor();
+  order.custom.moneiStatus = 'SUCCEEDED';
+  existingPayment('SUCCEEDED');
+  const post = vi.spyOn(api, 'refundPayment').mockReturnValue({
+    ok: true, body: payment('PARTIALLY_REFUNDED', { refundedAmount: 500 }),
+  });
+  Transaction.conflictOnCommit(1);
+  Transaction.conflictOnCommit(2);
+
+  expect(refund(order, 500, 'BM operator')).toEqual({ ok: true, messageKey: 'operation.refund.ok' });
+  expect(post).toHaveBeenCalledExactlyOnceWith('fixture-test-key', 'fixture-payment', 500);
+  expect(order.notes).toEqual([{ subject: 'MONEI', text: 'MONEI refund by BM operator: 500 EUR minor units, PARTIALLY_REFUNDED' }]);
+  expect(Logger.entries).toContainEqual(expect.objectContaining({ level: 'error', message: expect.stringContaining('Could not sync') }));
+});
+
+test('a Business Manager cancel records a placed authorization release without a critical alert', () => {
+  const order = orderFor();
+  order.custom.moneiStatus = 'AUTHORIZED';
+  existingPayment('AUTHORIZED');
+  vi.spyOn(api, 'cancelPayment').mockReturnValue({ ok: true, body: payment('CANCELED') });
+  expect(cancel(order).ok).toBe(true);
+  expect(order.custom.moneiStatus).toBe('CANCELED');
+  expect(Logger.entries).toEqual([]);
+});
+
 test('a capture keeps the test key after a site mode switch and records the operator', () => {
   const order = orderFor();
-  Site.current.setCustomPreferenceValue('moneiMode', 'live');
-  Site.current.setCustomPreferenceValue('moneiLiveApiKey', 'fixture-live-key');
+  Transaction.wrap(() => {
+    Site.current.setCustomPreferenceValue('moneiMode', 'live');
+    Site.current.setCustomPreferenceValue('moneiLiveApiKey', 'fixture-live-key');
+  });
   const get = existingPayment('AUTHORIZED');
   const post = vi.spyOn(api, 'capturePayment').mockReturnValue({ ok: true, body: payment('SUCCEEDED') });
 
@@ -207,7 +237,7 @@ test('a replayed refund response does not record a second refund', () => {
   existingPayment('PARTIALLY_REFUNDED', { refundedAmount: 500 });
   vi.spyOn(api, 'refundPayment').mockReturnValue({ ok: true, body: payment('PARTIALLY_REFUNDED', { refundedAmount: 500 }) });
 
-  expect(refund(order, 500)).toEqual({ ok: false, messageKey: 'operation.refundUnconfirmed', params: [] });
+  expect(refund(order, 500)).toEqual({ ok: false, messageKey: 'operation.refundUnconfirmed' });
   expect(order.notes).toEqual([]);
 });
 
@@ -217,7 +247,7 @@ test('a MONEI refund refusal leaves Salesforce unchanged even when the lookup se
   existingPayment('SUCCEEDED');
   const post = vi.spyOn(api, 'refundPayment').mockReturnValue({ ok: false, status: 400, message: 'The payment cannot be refunded' });
 
-  expect(refund(order, 500)).toEqual({ ok: false, messageKey: 'operation.refused', params: [] });
+  expect(refund(order, 500)).toEqual({ ok: false, messageKey: 'operation.refused' });
   expect(post).toHaveBeenCalledExactlyOnceWith('fixture-test-key', 'fixture-payment', 500);
   expect(order.status.value).toBe(Order.ORDER_STATUS_NEW);
   expect(order.paymentStatus.value).toBe(Order.PAYMENT_STATUS_NOTPAID);
@@ -243,7 +273,7 @@ test.each([
   existingPayment('AUTHORIZED');
   vi.spyOn(api, 'capturePayment').mockReturnValue({ ok: false, status, message });
 
-  expect(capture(order)).toEqual({ ok: false, messageKey: 'operation.retry', params: [] });
+  expect(capture(order)).toEqual({ ok: false, messageKey: 'operation.retry' });
   expect(order.paymentStatus.value).toBe(Order.PAYMENT_STATUS_NOTPAID);
   expect(order.custom.moneiStatus).toBe('AUTHORIZED');
   expect(order.notes).toEqual([]);
