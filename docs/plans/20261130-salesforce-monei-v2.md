@@ -659,8 +659,8 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
 **Files:**
 - Create: `cartridges/int_monei/cartridge/scripts/monei/sync.js`, `test/unit/int_monei/sync.test.ts`
 
-- [ ] `sync(order, opts)` exactly as in Solution Overview > `sync`, without the wallet effect (task 13 adds it).
-- [ ] Unit tests (in-memory `dw`, mocked `api`), one per distinct branch:
+- [x] `sync(order, opts)` exactly as in Solution Overview > `sync`, without the wallet effect (task 13 adds it).
+- [x] Unit tests (in-memory `dw`, mocked `api`), one per distinct branch:
   - **CREATED orders:**
     - SUCCEEDED: placed, PAID, CONFIRMED, READY, and `app.monei.order.placed` called once;
     - SUCCEEDED with `moneiFraudStatus` `flag`: NOT_CONFIRMED;
@@ -700,7 +700,7 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
     - open test orders broken by a mode switch;
     - a race that places twice;
     - a decline that empties the buyer's cart when the callback comes first.
-- [ ] `pnpm test` passes.
+- [x] `pnpm test` passes.
 
 ### Task 8: SFRA pay flow, server side
 
