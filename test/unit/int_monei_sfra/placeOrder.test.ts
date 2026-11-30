@@ -13,6 +13,7 @@ const { sync } = load('*/cartridge/scripts/monei/sync');
 const Basket = load('dw/order/Basket');
 const BasketMgr = load('dw/order/BasketMgr');
 const CustomerMgr = load('dw/customer/CustomerMgr');
+const CustomObjectMgr = load('dw/object/CustomObjectMgr');
 const Order = load('dw/order/Order');
 const OrderMgr = load('dw/order/OrderMgr');
 const PaymentMgr = load('dw/order/PaymentMgr');
@@ -48,6 +49,8 @@ function startBasket(method = 'MONEI_CARD', fields = {}) {
 
 function startSavedCardBasket() {
   const customer = CustomerMgr.createCustomer('customer-fixture');
+  const mapping = CustomObjectMgr.createCustomObject('MoneiCustomer', 'customer-fixture_acct-test_test');
+  Object.assign(mapping.custom, { customerNo: 'customer-fixture', accountId: 'acct-test', mode: 'test', moneiCustomerId: 'linked-buyer' });
   const entry = customer.profile.wallet.createPaymentInstrument('MONEI_CARD');
   entry.setCreditCardToken('wallet-fixture');
   Object.assign(entry.custom, { moneiMode: 'test', moneiAccountId: 'acct-test' });

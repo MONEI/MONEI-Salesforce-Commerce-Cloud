@@ -31,8 +31,14 @@ function getAllCustomObjects(type) {
   return new SeekableIterator([...objects(type).values()]);
 }
 
+function queryCustomObjects(type, query, sort, value) {
+  const match = /^custom\.(\w+) = \{0\}$/.exec(query);
+  if (!match || sort !== null) throw new Error('Unsupported custom object query');
+  return new SeekableIterator([...objects(type).values()].filter((row) => row.custom[match[1]] === value));
+}
+
 function remove(object) {
   objects(object.type).delete(object.key);
 }
 
-module.exports = { createCustomObject, getCustomObject, getAllCustomObjects, remove };
+module.exports = { createCustomObject, getCustomObject, getAllCustomObjects, queryCustomObjects, remove };

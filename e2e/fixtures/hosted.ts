@@ -18,14 +18,15 @@ export async function getPayment(paymentId: string) {
   expect(response.status, 'MONEI payment lookup succeeded').toBe(200);
   return await response.json() as {
     status: string;
+    customerId?: string;
     refundedAmount?: number;
     nextAction?: { redirectUrl: string };
     traceDetails?: { userAgent?: string };
   };
 }
 
-export async function openHosted(page: Page, method: 'MONEI_CARD' | 'MONEI_PAYPAL') {
-  const response = await harness('/_test/order/create', { method });
+export async function openHosted(page: Page, method: 'MONEI_CARD' | 'MONEI_PAYPAL', customerNo?: string) {
+  const response = await harness('/_test/order/create', { method, customerNo });
   expect(response.status, 'the harness created and authorized an order').toBe(201);
   const order = await response.json() as HostedOrder;
   expect(order.paymentId, 'MONEI returned a payment ID').toBeTruthy();

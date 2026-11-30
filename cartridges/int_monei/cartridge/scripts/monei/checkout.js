@@ -5,6 +5,7 @@ const OrderMgr = require('dw/order/OrderMgr');
 const Transaction = require('dw/system/Transaction');
 const api = require('./api');
 const config = require('./config');
+const customers = require('./customers');
 const log = require('./log');
 const payload = require('./payload');
 const { fetchPayment, matchesOrder, sync } = require('./sync');
@@ -63,7 +64,14 @@ function authorize(order, instrument, request) {
         return { error: true };
     }
 
-    const result = api.createPayment(credentials.apiKey, body);
+    const customerNo = payload.linkCustomer(order, body);
+    let result = api.createPayment(credentials.apiKey, body);
+    if (!result.ok && body.customerId && result.status === 404 && result.message === 'Customer not found') {
+        customers.forgetCustomerId(customerNo, body.customerId, mode);
+        delete body.customerId;
+        delete body.generatePaymentToken;
+        result = api.createPayment(credentials.apiKey, body);
+    }
     if (!result.ok) {
         log.error('MONEI create failed for order {0} (HTTP status {1})', order.orderNo, result.status);
         return { error: result.status >= 400 && result.status < 500 };

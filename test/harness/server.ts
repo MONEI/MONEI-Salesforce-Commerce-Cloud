@@ -1,11 +1,16 @@
 import './loader.ts';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import customerCleanup from '../../cartridges/int_monei/cartridge/scripts/jobs/customerCleanup.js';
+import api from '../../cartridges/int_monei/cartridge/scripts/monei/api.js';
 import checkout from '../../cartridges/int_monei/cartridge/scripts/monei/checkout.js';
+import config from '../../cartridges/int_monei/cartridge/scripts/monei/config.js';
 import notify from '../../cartridges/int_monei/cartridge/scripts/monei/notify.js';
 import operations from '../../cartridges/int_monei/cartridge/scripts/monei/operations.js';
 import { isMoneiMethod } from '../../cartridges/int_monei/cartridge/scripts/monei/payload.js';
 import { createRequestContext, installRequestGlobals, withRequest } from '../dw/index.js';
+import CustomerMgr from '../dw/customer/CustomerMgr.js';
+import CustomObjectMgr from '../dw/object/CustomObjectMgr.js';
 import Basket from '../dw/order/Basket.js';
 import BasketMgr from '../dw/order/BasketMgr.js';
 import OrderMgr from '../dw/order/OrderMgr.js';
@@ -51,13 +56,13 @@ function parseObject(body: string | null): Record<string, unknown> | null {
   }
 }
 
-function createOrder(method: string) {
+function createOrder(method: string, buyer?: ReturnType<typeof CustomerMgr.createCustomer>) {
   const orderNo = `e2e_${randomBytes(8).toString('hex')}`;
   const context = createRequestContext({ sessionId: orderNo });
   return withRequest(context, () => {
     // The Bizum test processor only approves amounts under EUR 5.
     const amount = method === 'MONEI_BIZUM' ? 1.23 : 12.36;
-    const basket = new Basket({ amount, customerLocaleID: 'en_US' });
+    const basket = new Basket({ amount, customerLocaleID: 'en_US', customer: buyer });
     BasketMgr.setCurrentBasket(basket);
     basket.createPaymentInstrument(method, basket.totalGrossPrice);
     const order = OrderMgr.createOrder(basket, orderNo);
@@ -130,8 +135,56 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
   if (pathname === '/_test/order/create' && request.method === 'POST') {
     const payload = parseObject(await readBody(request, 16_384));
     if (typeof payload?.method !== 'string' || !isMoneiMethod(payload.method)) return send(response, 400);
-    const result = createOrder(payload.method);
+    let buyer;
+    if ('customerNo' in payload) {
+      if (typeof payload.customerNo !== 'string') return send(response, 400);
+      buyer = CustomerMgr.getCustomerByCustomerNumber(payload.customerNo);
+      if (!buyer) return send(response, 404);
+    }
+    const result = createOrder(payload.method, buyer);
     return result ? send(response, 201, result) : send(response, 502);
+  }
+  if (pathname === '/_test/profile/create' && request.method === 'POST') {
+    const credentials = config.credentials('test');
+    if (!credentials) return send(response, 502);
+    if (!credentials.accountId) {
+      const result = api.allowedPaymentMethods(credentials.apiKey);
+      if (!result.ok || result.body?.livemode !== false || !result.body?.accountId) return send(response, 502);
+      Site.current.setCustomPreferenceValue('moneiTestAccountId', result.body.accountId);
+    }
+    const customerNo = `e2e-${randomBytes(8).toString('hex')}`;
+    CustomerMgr.createCustomer(customerNo, { email: `${customerNo}@example.com`, firstName: 'Ana', lastName: 'Garcia' });
+    return send(response, 201, { customerNo });
+  }
+  if (pathname === '/_test/profile/delete' && request.method === 'POST') {
+    const payload = parseObject(await readBody(request, 16_384));
+    if (typeof payload?.customerNo !== 'string') return send(response, 400);
+    const buyer = CustomerMgr.getCustomerByCustomerNumber(payload.customerNo);
+    if (buyer) CustomerMgr.removeCustomer(buyer);
+    return send(response, 204);
+  }
+  if (pathname === '/_test/job/customerCleanup' && request.method === 'POST') {
+    return send(response, customerCleanup.execute().isError() ? 500 : 204);
+  }
+  if (pathname === '/_test/customer/read' && request.method === 'GET') {
+    const credentials = config.credentials('test');
+    const customerNo = searchParams.get('customerNo');
+    const id = searchParams.get('id');
+    if (customerNo) {
+      const row = CustomObjectMgr.getCustomObject('MoneiCustomer', `${customerNo}_${credentials?.accountId}_test`);
+      return row ? send(response, 200, { id: row.custom.moneiCustomerId }) : send(response, 404);
+    }
+    if (!id || !credentials) return send(response, 400);
+    const result = api.getCustomer(credentials.apiKey, id);
+    if (!result.ok) return send(response, result.status === 404 ? 404 : 502);
+    return send(response, 200, { id: result.body.id, metadata: result.body.metadata });
+  }
+  if (pathname === '/_test/customer/deleteRemote' && request.method === 'POST') {
+    const payload = parseObject(await readBody(request, 16_384));
+    const credentials = config.credentials('test');
+    if (typeof payload?.id !== 'string' || !credentials) return send(response, 400);
+    const result = api.deleteCustomer(credentials.apiKey, payload.id);
+    return send(response, result.ok ? 204 : (result.status === 404 ? 404 : 502));
   }
   const operation = pathname.slice('/_test/op/'.length);
   if (request.method === 'POST' && pathname.startsWith('/_test/op/')

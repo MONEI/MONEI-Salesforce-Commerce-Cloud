@@ -894,19 +894,19 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
 - Modify: `cartridges/int_monei/cartridge/scripts/monei/payload.js` (`customerId`), `cartridges/int_monei/cartridge/scripts/monei/checkout.js` (stale-customer retry), `metadata/jobs.xml` (`MONEI-CustomerCleanup`), `test/harness/server.ts` (`/_test/profile/create`, `/_test/profile/delete`, `/_test/job/customerCleanup`, `/_test/customer/read`, `/_test/customer/deleteRemote`, `customerNo` on `order/create`)
 - Create: `test/unit/int_monei/customers.test.ts`, `e2e/specs/customers.spec.ts`
 
-- [ ] Implement the service, mapping, re-check, retry and job exactly as in Technical Details > Customers.
-- [ ] Unit tests:
+- [x] Implement the service, mapping, re-check, retry and job exactly as in Technical Details > Customers.
+- [x] Unit tests:
   - contract tests 1-8, 10-12 and 14, each naming the contract's bug. Test 9 (each client sends its own key) is covered by task 4's `api` test;
   - the stale retry drops `generatePaymentToken`;
   - the cleanup job:
     - a row whose profile exists: no call;
     - a row whose profile is gone: deleted through `deleteCustomer` (one wiring case). The failure branches are contract tests 5 and 7.
   - Bugs caught: the contract's; every live buyer's MONEI customer (and saved cards) deleted nightly.
-- [ ] Harness spec:
+- [x] Harness spec:
   - a logged-in buyer's payment carries a `customerId` that MONEI knows;
   - after the MONEI customer is deleted (`/_test/customer/deleteRemote`, which calls the MONEI API with the harness key), the next payment succeeds without it, and the mapping is replaced (contract check c);
   - deleting the in-memory profile and running the cleanup job deletes the MONEI customer (404 on get).
-- [ ] `pnpm test` and `pnpm e2e` pass.
+- [x] `pnpm test` and `pnpm e2e` pass.
 
 ### Task 13: Saved cards
 

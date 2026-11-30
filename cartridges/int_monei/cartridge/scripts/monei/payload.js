@@ -1,9 +1,13 @@
 'use strict';
 
+/* eslint no-unused-vars: ["error", { "caughtErrors": "none" }] -- SFCC 22.7 requires a catch binding. */
+
 const Site = require('dw/system/Site');
 const Currency = require('dw/util/Currency');
 const URLUtils = require('dw/web/URLUtils');
 const config = require('./config');
+const customers = require('./customers');
+const log = require('./log');
 
 const paymentMethods = {
     MONEI_CARD: ['card'],
@@ -140,4 +144,23 @@ function build(order, request) {
     return payload;
 }
 
-module.exports = { build, isMoneiMethod, orderIdFor, savedCardToken };
+function linkCustomer(order, body) {
+    try {
+        const buyer = order.customer;
+        if (buyer && buyer.registered && buyer.authenticated && buyer.profile) {
+            const profile = buyer.profile;
+            const customerNo = profile.customerNo;
+            const id = customers.getOrCreateCustomerId(profile, order);
+            if (id) {
+                body.customerId = id;
+                return customerNo;
+            }
+        }
+    } catch (error) {
+        log.error('[MONEI Customers] Could not link the order customer');
+    }
+    delete body.generatePaymentToken;
+    return null;
+}
+
+module.exports = { build, isMoneiMethod, linkCustomer, orderIdFor, savedCardToken };
