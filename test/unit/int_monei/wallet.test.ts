@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 const load = createRequire(import.meta.url);
 const CustomerMgr = load('dw/customer/CustomerMgr');
 const Basket = load('dw/order/Basket');
+const Order = load('dw/order/Order');
 const OrderMgr = load('dw/order/OrderMgr');
 const Logger = load('dw/system/Logger');
 const Site = load('dw/system/Site');
@@ -33,12 +34,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function createOrder(buyer?: ReturnType<typeof CustomerMgr.createCustomer>, save = true) {
+function createOrder(buyer?: ReturnType<typeof CustomerMgr.createCustomer>, save = true, orderNo = '00001234') {
   const basket = new Basket({ amount: 12.35, customer: buyer });
   const instrument = basket.createPaymentInstrument('MONEI_CARD', basket.totalGrossPrice);
   if (save) instrument.custom.moneiSaveCard = true;
-  const order = OrderMgr.createOrder(basket, '00001234');
-  Object.assign(order.custom, { moneiOrderId: 'stg_00001234', moneiMode: 'test', moneiPostAuth: 'approved' });
+  const order = OrderMgr.createOrder(basket, orderNo);
+  Object.assign(order.custom, { moneiOrderId: `stg_${orderNo}`, moneiMode: 'test', moneiPostAuth: 'approved' });
   return order;
 }
 
@@ -65,13 +66,13 @@ test('placing a tokenized order writes the masked card with the UTC expiry and p
   expect(entries[0].creditCardToken === 'card-fixture').toBe(true);
 });
 
-test('a replayed SUCCEEDED sync and wallet save keep a single entry for the token', () => {
+test('a later payment that returns an existing token keeps a single entry for that token', () => {
   const buyer = CustomerMgr.createCustomer('buyer');
   const order = createOrder(buyer);
   sync(order, { payment });
 
-  sync(order, { payment });
-  saveFromPayment(order, payment);
+  const secondOrder = createOrder(buyer, true, '00001235');
+  sync(secondOrder, { payment: { ...payment, id: 'second-payment', orderId: 'stg_00001235' } });
 
   expect(buyer.profile.wallet.getPaymentInstruments().toArray()).toHaveLength(1);
 });
@@ -94,18 +95,49 @@ test('a token is not saved without the registered buyer’s consent', () => {
   expect(buyer.profile.wallet.getPaymentInstruments().toArray()).toHaveLength(0);
 });
 
-test('a wallet write conflict leaves the order placed and no partial card', () => {
+test('a wallet commit conflict still saves the opted-in card after placement', () => {
   const buyer = CustomerMgr.createCustomer('buyer');
   const order = createOrder(buyer);
   Transaction.conflictOnCommit(2);
 
   sync(order, { payment });
 
-  expect(order.status.value).toBe(3);
-  expect(buyer.profile.wallet.getPaymentInstruments().toArray()).toHaveLength(0);
+  expect(order.status.value).toBe(Order.ORDER_STATUS_NEW);
+  expect(buyer.profile.wallet.getPaymentInstruments().toArray()).toHaveLength(1);
+  expect(Logger.entries).toEqual([]);
+});
+
+test('a second wallet conflict leaves placement committed and a later sync saves the missing card', () => {
+  const buyer = CustomerMgr.createCustomer('buyer');
+  const order = createOrder(buyer);
+  const wallet = buyer.profile.wallet;
+  Transaction.conflictOnCommit(2);
+  Transaction.conflictOnCommit(3);
+
+  sync(order, { payment });
+
+  expect(order.status.value).toBe(Order.ORDER_STATUS_NEW);
+  expect(wallet.getPaymentInstruments().toArray()).toHaveLength(0);
   expect(Logger.entries).toContainEqual(expect.objectContaining({
     level: 'error', message: 'Could not save MONEI card for order 00001234',
   }));
+
+  sync(order, { payment });
+
+  expect(wallet.getPaymentInstruments().toArray()).toHaveLength(1);
+  expect(order.notes).toHaveLength(1);
+});
+
+test('a repeated sync does not restore a saved card after the buyer removes it', () => {
+  const buyer = CustomerMgr.createCustomer('buyer');
+  const order = createOrder(buyer);
+  const wallet = buyer.profile.wallet;
+  sync(order, { payment });
+  wallet.removePaymentInstrument(wallet.getPaymentInstruments().get(0));
+
+  sync(order, { payment });
+
+  expect(wallet.getPaymentInstruments().toArray()).toHaveLength(0);
 });
 
 test('checkout excludes cards saved for another mode or account', () => {

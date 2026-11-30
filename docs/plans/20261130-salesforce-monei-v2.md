@@ -1035,14 +1035,14 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
 
 ### Task 19: Verify acceptance criteria
 
-- [ ] In the harness:
+- [x] In the harness:
   - card and PayPal pay end to end, hosted and onsite;
   - Bizum pays onsite;
   - the wallet is render-only;
   - MB WAY and Multibanco have the payload unit rows only (MONEI test mode has no processor for them on the e2e account, as Sylius found).
-- [ ] An unsigned or forged callback never changes an order unless MONEI, asked with the store's own key, confirms the payment belongs to it. A capture or refund refused by MONEI leaves SFCC unchanged.
-- [ ] Every distinct branch of `sync`, every operation rule, and every contract test that applies to Salesforce has a passing test.
-- [ ] `pnpm lint`, `pnpm test`, `pnpm build` and `pnpm e2e` pass.
+- [x] An unsigned or forged callback never changes an order unless MONEI, asked with the store's own key, confirms the payment belongs to it. A capture or refund refused by MONEI leaves SFCC unchanged.
+- [x] Every distinct branch of `sync`, every operation rule, and every contract test that applies to Salesforce has a passing test.
+- [x] `pnpm lint`, `pnpm test`, `pnpm build` and `pnpm e2e` pass.
 
 ### Task 20: [Final] README, CHANGELOG, CONTRIBUTING
 

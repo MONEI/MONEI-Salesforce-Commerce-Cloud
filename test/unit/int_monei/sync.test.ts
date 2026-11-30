@@ -40,6 +40,18 @@ function expectLog(level: string, message: string) {
 
 afterEach(() => vi.restoreAllMocks());
 
+test('a MONEI payment cannot write to an order using a different processor', () => {
+  const { order } = createOrder();
+  order.removePaymentInstrument(order.getPaymentInstruments('MONEI_CARD').get(0));
+  order.createPaymentInstrument('CREDIT_CARD', order.totalGrossPrice);
+
+  sync(order, { payment: payment('SUCCEEDED') });
+
+  expect(order.status.value).toBe(Order.ORDER_STATUS_CREATED);
+  expect(order.custom.moneiStatus).toBeUndefined();
+  expect(order.notes).toEqual([]);
+});
+
 test('a successful payment places the order and claims one confirmation email', () => {
   const { order } = createOrder();
   const email = registerEmail(vi.fn((placedOrder) => {
@@ -103,6 +115,16 @@ test('a callback records a decline so the buyer can reopen the basket on return'
   expect(order.notes).toHaveLength(1);
 });
 
+test('a failed attempt to reopen the basket does not claim that the buyer can return to it', () => {
+  const { order } = createOrder();
+  vi.spyOn(OrderMgr, 'failOrder').mockReturnValue(new Status(Status.ERROR, 'BASKET_UNAVAILABLE'));
+
+  expect(sync(order, { payment: payment('FAILED'), reopenBasket: true }).basketReopened).toBe(false);
+  expect(order.status.value).toBe(Order.ORDER_STATUS_CREATED);
+  expect(order.custom.moneiStatus).toBe('FAILED');
+  expectLog('error', 'could not be failed');
+});
+
 test('a fully refunded payment fails the created order on return and alerts the merchant', () => {
   const { order } = createOrder();
 
@@ -149,6 +171,40 @@ test('sync alerts the merchant about an already charged order after cancellation
   expect(order.status.value).toBe(Order.ORDER_STATUS_CANCELLED);
   expect(write).not.toHaveBeenCalled();
   expectLog('fatal', 'SUCCEEDED');
+});
+
+test('a refund is recorded on a cancelled order without reviving it or raising a charge alert', () => {
+  const { order } = createOrder({ custom: { moneiStatus: 'SUCCEEDED' } });
+  order.setStatus(Order.ORDER_STATUS_CANCELLED);
+
+  sync(order, { payment: payment('REFUNDED') });
+
+  expect(order.status.value).toBe(Order.ORDER_STATUS_CANCELLED);
+  expect(order.custom.moneiStatus).toBe('REFUNDED');
+  expect(order.notes).toContainEqual({ subject: 'MONEI', text: 'MONEI REFUNDED payment-id' });
+  expect(Logger.entries).toEqual([]);
+});
+
+test('a late cancellation does not add another payment outcome to a failed order', () => {
+  const { order } = createOrder();
+  order.setStatus(Order.ORDER_STATUS_FAILED);
+
+  sync(order, { payment: payment('CANCELED'), reopenBasket: true });
+
+  expect(order.status.value).toBe(Order.ORDER_STATUS_FAILED);
+  expect(order.custom.moneiStatus).toBeUndefined();
+  expect(order.notes).toEqual([]);
+});
+
+test('a late MONEI success leaves an order replaced by the merchant unchanged', () => {
+  const { order } = createOrder();
+  order.setStatus(Order.ORDER_STATUS_REPLACED);
+
+  sync(order, { payment: payment('SUCCEEDED') });
+
+  expect(order.status.value).toBe(Order.ORDER_STATUS_REPLACED);
+  expect(order.paymentStatus.value).toBe(Order.PAYMENT_STATUS_NOTPAID);
+  expect(order.notes).toEqual([]);
 });
 
 test('a success callback after a successful return never sends another email', () => {
@@ -330,6 +386,20 @@ test('a fetch failure leaves the order untouched and reports only the HTTP statu
   })]);
 });
 
+test('a stored test order is never fetched with the live key when the test key is missing', () => {
+  const { order } = createOrder();
+  Site.current.setCustomPreferenceValue('moneiMode', 'live');
+  Site.current.setCustomPreferenceValue('moneiLiveApiKey', 'pk_live_fixture');
+  const exchange = vi.fn(() => ({ statusCode: 200, text: JSON.stringify(payment('SUCCEEDED')) }));
+  registry.mockService('monei.http', exchange, 'https://api.monei.com/v1/');
+
+  sync(order);
+
+  expect(exchange).not.toHaveBeenCalled();
+  expect(order.status.value).toBe(Order.ORDER_STATUS_CREATED);
+  expectLog('fatal', 'Missing MONEI credentials');
+});
+
 test('a test charge cannot settle a live order even when amount, currency, and id agree', () => {
   const { order } = createOrder({ custom: { moneiMode: 'live' } });
   const write = vi.spyOn(Transaction, 'wrap');
@@ -436,6 +506,16 @@ test('a stale cancellation cannot fail a created order with a newer recorded cha
   expect(write).not.toHaveBeenCalled();
   expect(order.status.value).toBe(Order.ORDER_STATUS_CREATED);
   expect(order.custom.moneiStatus).toBe('SUCCEEDED');
+});
+
+test('a delayed authorization cannot place an order after a confirmed cancellation', () => {
+  const { order } = createOrder({ custom: { moneiStatus: 'CANCELED' } });
+
+  sync(order, { payment: payment('AUTHORIZED') });
+
+  expect(order.status.value).toBe(Order.ORDER_STATUS_CREATED);
+  expect(order.custom.moneiStatus).toBe('CANCELED');
+  expect(order.notes).toEqual([]);
 });
 
 test('a failed confirmation email leaves the placement committed and a later sync never resends it', () => {

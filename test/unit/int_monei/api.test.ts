@@ -12,7 +12,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-test('a mode switch leaves test orders using their own raw Authorization key', () => {
+test('a test-mode request cannot replace the live Authorization key for subsequent requests', () => {
   const exchange = vi.fn(() => ({ statusCode: 200, text: '{"id":"payment-id"}' }));
   registry.mockService('monei.http', exchange, baseUrl);
   const site = Site.current;
@@ -22,6 +22,7 @@ test('a mode switch leaves test orders using their own raw Authorization key', (
 
   api.getPayment(config.credentials(config.mode()).apiKey, 'live-payment');
   api.getPayment(config.credentials('test').apiKey, 'test-payment');
+  api.getPayment(config.credentials(config.mode()).apiKey, 'next-live-payment');
 
   expect(exchange).toHaveBeenNthCalledWith(1, expect.objectContaining({
     url: 'https://api.monei.com/v1/payments/live-payment',
@@ -30,6 +31,10 @@ test('a mode switch leaves test orders using their own raw Authorization key', (
   expect(exchange).toHaveBeenNthCalledWith(2, expect.objectContaining({
     url: 'https://api.monei.com/v1/payments/test-payment',
     headers: expect.objectContaining({ Authorization: 'pk_test_fixture' }),
+  }));
+  expect(exchange).toHaveBeenNthCalledWith(3, expect.objectContaining({
+    url: 'https://api.monei.com/v1/payments/next-live-payment',
+    headers: expect.objectContaining({ Authorization: 'pk_live_fixture' }),
   }));
 });
 

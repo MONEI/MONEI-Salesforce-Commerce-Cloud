@@ -113,6 +113,7 @@ function sync(order, opts = {}) {
     const placeError = order.custom.moneiPlaceError;
     // Notify can record the status before the buyer returns or post-auth approves the order.
     const place = created && placeable && !result.postAuthPending && !placeError;
+    const saveCard = placeable && (placed || place) && instrument.custom.moneiSaveCard;
     const failAndReopen = created && opts.reopenBasket && (unpaidFinal || refunded);
     const markPaid = placed && status === 'SUCCEEDED' && order.paymentStatus.value !== Order.PAYMENT_STATUS_PAID;
     const statusChanged = previous !== status && (placeable || refunded || unpaidFinal)
@@ -121,7 +122,10 @@ function sync(order, opts = {}) {
         && (placeable || refunded) && Date.now() - order.creationDate.getTime() > 10 * 60 * 1000;
 
     if (closed && placeable) log.critical('MONEI payment is {0} for closed order {1}', status, order.orderNo);
-    if (boundId && !statusChanged && !place && !failAndReopen && !markPaid && !markUnknownPostAuth) return result;
+    if (boundId && !statusChanged && !place && !failAndReopen && !markPaid && !markUnknownPostAuth) {
+        if (saveCard) wallet.saveFromPayment(order, payment);
+        return result;
+    }
 
     let emailClaimed = false;
     let placementFailed;
@@ -175,7 +179,7 @@ function sync(order, opts = {}) {
         log.critical('MONEI payment is {0} for unplaced order {1}', status, order.orderNo);
     }
 
-    if (place && !placementFailed) wallet.saveFromPayment(order, payment);
+    if (saveCard && !placementFailed) wallet.saveFromPayment(order, payment);
 
     if (emailClaimed && HookMgr.hasHook(placedHook)) {
         try {

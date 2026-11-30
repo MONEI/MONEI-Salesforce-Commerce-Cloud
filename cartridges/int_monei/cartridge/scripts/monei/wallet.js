@@ -22,18 +22,31 @@ function saveFromPayment(order, payment) {
         const instrument = order.getPaymentInstruments('MONEI_CARD').toArray()[0];
         if (!instrument || !instrument.custom.moneiSaveCard) return;
 
-        const wallet = buyer.profile.wallet;
-        Transaction.wrap(() => {
-            if (wallet.getPaymentInstruments().toArray().some((entry) => entry.creditCardToken === token)) return;
-            const entry = wallet.createPaymentInstrument('MONEI_CARD');
-            entry.setCreditCardType(card.brand);
-            entry.setCreditCardNumber(`************${card.last4}`);
-            entry.setCreditCardExpirationMonth(expiry.getUTCMonth() + 1);
-            entry.setCreditCardExpirationYear(expiry.getUTCFullYear());
-            entry.setCreditCardToken(token);
-            entry.custom.moneiMode = order.custom.moneiMode;
-            entry.custom.moneiAccountId = accountId;
-        });
+        for (let attempt = 0; attempt < 2; attempt++) {
+            let writesComplete = false;
+            try {
+                Transaction.wrap(() => {
+                    if (!instrument.custom.moneiSaveCard) return;
+                    const wallet = buyer.profile.wallet;
+                    if (!wallet.getPaymentInstruments().toArray().some((entry) => entry.creditCardToken === token)) {
+                        const entry = wallet.createPaymentInstrument('MONEI_CARD');
+                        entry.setCreditCardType(card.brand);
+                        entry.setCreditCardNumber(`************${card.last4}`);
+                        entry.setCreditCardExpirationMonth(expiry.getUTCMonth() + 1);
+                        entry.setCreditCardExpirationYear(expiry.getUTCFullYear());
+                        entry.setCreditCardToken(token);
+                        entry.custom.moneiMode = order.custom.moneiMode;
+                        entry.custom.moneiAccountId = accountId;
+                    }
+                    // A replay must not restore a card the buyer removed after saving it.
+                    instrument.custom.moneiSaveCard = false;
+                    writesComplete = true;
+                });
+                return;
+            } catch (error) {
+                if (!writesComplete || attempt === 1) throw error;
+            }
+        }
     } catch (error) {
         log.error('Could not save MONEI card for order {0}', order.orderNo);
     }

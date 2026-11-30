@@ -164,11 +164,20 @@ test('fallback rejects a foreign order prefix before loading the order or paymen
   expect(exchange).not.toHaveBeenCalled();
 });
 
-test('a missing payment ID in fallback warns without triggering a critical alert', () => {
-  createOrder();
-  mockLookup(404);
+test('a forged signature cannot settle an order when its mode key cannot find the claimed payment', () => {
+  const order = createOrder({ bound: false });
+  const exchange = mockLookup(404);
 
-  expect(handle('{"id":"unrecognized-payment","orderId":"sf_00001234"}')).toEqual({ status: 200, path: 'fallback' });
+  expect(handle('{"id":"unrecognized-payment","orderId":"sf_00001234","livemode":false,"status":"SUCCEEDED"}', v1))
+    .toEqual({ status: 200, path: 'fallback' });
+  expect(exchange).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    url: 'https://api.example/v1/payments/unrecognized-payment',
+    headers: expect.objectContaining({ Authorization: manualKey }),
+  }));
+  expect(order.getPaymentInstruments().get(0).paymentTransaction.transactionID).toBeNull();
+  expect(order.status.value).toBe(Order.ORDER_STATUS_CREATED);
+  expect(order.custom.moneiStatus).toBeUndefined();
+  expect(order.notes).toEqual([]);
   expectLog('warn', '404');
   expect(Logger.entries.some((entry) => entry.level === 'fatal')).toBe(false);
 });
