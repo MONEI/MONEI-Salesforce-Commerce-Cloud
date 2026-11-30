@@ -1014,8 +1014,8 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
 **Files:**
 - Create: `docs/contract/customers-contract-v9.md` (a diff-ready copy of the shared contract with the v9 changes)
 
-- [ ] Write v9 as in Technical Details > Customers ("Contract v9"), with a changelog line.
-- [ ] Record that Medusa (`medusa-payment-monei`) checks stale customers with `customers.get` before create, instead of the 404 retry, and flag it for cleanup (Post-Completion).
+- [x] Write v9 as in Technical Details > Customers ("Contract v9"), with a changelog line.
+- [x] Record that Medusa (`medusa-payment-monei`) checks stale customers with `customers.get` before create, instead of the 404 retry, and flag it for cleanup (Post-Completion).
 
 ### Task 18: Harness e2e CI
 
@@ -1064,7 +1064,7 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
 - **Release (user OK for each step):** merge the PR; run `pnpm build`; tag `v2.0.0-beta.1`; publish a GitHub release with a zip of the built `cartridges/` plus `metadata/`. `v2.0.0` waits for `docs/plans/20261130-salesforce-monei-v2-sfra-e2e.md`.
 - **Customers contract v9:** send the task 17 draft through the WooCommerce thread to the WooCommerce, PrestaShop and Magento plugin plans (user OK).
 - **Docs (MONEI docs repo, user OK before prod):** rewrite `docs.monei.com/e-commerce/salesforce/` and its Spanish twin, marked beta.
-- **Medusa:** open an issue in `medusa-payment-monei` for its stale-customer deviation from the Customers contract (user OK).
+- **Medusa (user OK):** open an issue in `medusa-payment-monei` to align its stale-customer handling with the Customers contract. The card provider calls `customers.get` before creating the payment and omits `customerId` when that lookup returns 404. The contract handles HTTP 404 with `Customer not found` from create-payment by clearing the stale mapping and retrying once.
 - **Sandbox and AppExchange:**
   - follow the Salesforce reply, which the scheduled task in the brainstorm thread watches;
   - if the ISV partner program is still free, join it to get partner On-Demand Sandboxes, then run the SFRA e2e plan;
