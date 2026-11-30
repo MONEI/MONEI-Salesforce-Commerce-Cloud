@@ -862,8 +862,8 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
 - Modify: `test/harness/server.ts` (`/_test/op/*`)
 - Create: `test/unit/int_monei/operations.test.ts`, `test/unit/bm_monei/orders.test.ts`, `e2e/specs/operations.spec.ts`
 
-- [ ] Implement `operations` and the BM panel exactly as in Technical Details > Operations.
-- [ ] Unit tests (mocked `api`):
+- [x] Implement `operations` and the BM panel exactly as in Technical Details > Operations.
+- [x] Unit tests (mocked `api`):
   - **capture:**
     - AUTHORIZED, but the answer is not SUCCEEDED: refused, order unchanged;
     - SUCCEEDED: no call, ok;
@@ -880,12 +880,12 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
     - a SUCCEEDED payment of 1000 with no `refundedAmount` field: a refund of 1000 is sent.
   - **retry mapping:** MONEI 400 `Request is in progress, please try again later` and a 409 both map to `operation.retry`.
   - Bugs caught: an unpaid order marked paid; a capture on a cancelled order; the live key used on a test order; an off-by-one in the refund cap; a refund recorded that MONEI did not make.
-- [ ] BM controller unit tests: a POST without a valid CSRF token makes no MONEI call; the detail view of a CREATED order whose payment is SUCCEEDED leaves it CREATED. Bugs caught: cross-site requests refund money; BM places an order with no confirmation email.
-- [ ] Harness specs:
+- [x] BM controller unit tests: a POST without a valid CSRF token makes no MONEI call; the detail view of a CREATED order whose payment is SUCCEEDED leaves it CREATED. Bugs caught: cross-site requests refund money; BM places an order with no confirmation email.
+- [x] Harness specs:
   - AUTH card, then capture: MONEI SUCCEEDED, order PAID;
   - AUTH card, then cancel: MONEI CANCELED;
   - SALE card, a refund of half, then the rest 4 s later: MONEI PARTIALLY_REFUNDED, then REFUNDED, and its refund list equals the two amounts.
-- [ ] `pnpm test` and `pnpm e2e` pass.
+- [x] `pnpm test` and `pnpm e2e` pass.
 
 ### Task 12: MONEI Customers service and cleanup job
 

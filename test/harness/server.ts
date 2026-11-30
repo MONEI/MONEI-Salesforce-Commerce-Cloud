@@ -3,6 +3,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import checkout from '../../cartridges/int_monei/cartridge/scripts/monei/checkout.js';
 import notify from '../../cartridges/int_monei/cartridge/scripts/monei/notify.js';
+import operations from '../../cartridges/int_monei/cartridge/scripts/monei/operations.js';
 import { isMoneiMethod } from '../../cartridges/int_monei/cartridge/scripts/monei/payload.js';
 import { createRequestContext, installRequestGlobals, withRequest } from '../dw/index.js';
 import Basket from '../dw/order/Basket.js';
@@ -55,7 +56,7 @@ function createOrder(method: string) {
   const context = createRequestContext({ sessionId: orderNo });
   return withRequest(context, () => {
     // The Bizum test processor only approves amounts under EUR 5.
-    const amount = method === 'MONEI_BIZUM' ? 1.23 : 12.35;
+    const amount = method === 'MONEI_BIZUM' ? 1.23 : 12.36;
     const basket = new Basket({ amount, customerLocaleID: 'en_US' });
     BasketMgr.setCurrentBasket(basket);
     basket.createPaymentInstrument(method, basket.totalGrossPrice);
@@ -114,6 +115,7 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
       paymentStatus: order.paymentStatus.value,
       confirmationStatus: order.confirmationStatus.value,
       exportStatus: order.exportStatus.value,
+      moneiStatus: order.custom.moneiStatus,
       notifyPaths: notifyPaths.get(order.custom.moneiOrderId) ?? [],
     });
   }
@@ -130,6 +132,18 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
     if (typeof payload?.method !== 'string' || !isMoneiMethod(payload.method)) return send(response, 400);
     const result = createOrder(payload.method);
     return result ? send(response, 201, result) : send(response, 502);
+  }
+  const operation = pathname.slice('/_test/op/'.length);
+  if (request.method === 'POST' && pathname.startsWith('/_test/op/')
+    && (operation === 'capture' || operation === 'cancel' || operation === 'refund')) {
+    const payload = parseObject(await readBody(request, 16_384));
+    if (typeof payload?.orderNo !== 'string') return send(response, 400);
+    const order = OrderMgr.getOrder(payload.orderNo);
+    if (!order) return send(response, 404);
+    const result = operation === 'refund'
+      ? operations.refund(order, payload.amountMinor, 'Harness')
+      : operations[operation](order, 'Harness');
+    return send(response, result.ok ? 200 : 422, result);
   }
   return send(response, 404);
 }

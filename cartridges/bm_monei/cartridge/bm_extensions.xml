@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<extensions xmlns="http://www.demandware.com/xml/bmmodules/2007-12-11">
+    <menuitem id="monei" position="9999" site="true">
+        <name xml:lang="x-default">MONEI</name>
+    </menuitem>
+    <menuaction id="moneiOrders" menupath="monei" position="10" site="true">
+        <name xml:lang="x-default">Orders</name>
+        <name xml:lang="es">Pedidos</name>
+        <description xml:lang="x-default">View MONEI payments and capture, cancel, or refund them.</description>
+        <description xml:lang="es">Consulta los pagos de MONEI y realiza capturas, cancelaciones o reembolsos.</description>
+        <exec pipeline="MoneiOrders" node="Search"/>
+        <sub-pipelines>
+            <pipeline name="MoneiOrders-Search"/>
+            <pipeline name="MoneiOrders-Detail"/>
+            <pipeline name="MoneiOrders-Capture"/>
+            <pipeline name="MoneiOrders-Cancel"/>
+            <pipeline name="MoneiOrders-Refund"/>
+        </sub-pipelines>
+    </menuaction>
+</extensions>

@@ -3,7 +3,7 @@ import { testApiKey } from '../utils/preflight.ts';
 
 type HostedOrder = { orderNo: string; paymentId: string; returnUrl: string };
 
-async function harness(path: string, body?: object) {
+export async function harness(path: string, body?: object) {
   return fetch(new URL(path, process.env.SFCC_HARNESS_URL), {
     method: body ? 'POST' : 'GET',
     headers: { Authorization: `Bearer ${process.env.SFCC_HARNESS_TOKEN}`, 'Content-Type': 'application/json' },
@@ -18,6 +18,7 @@ export async function getPayment(paymentId: string) {
   expect(response.status, 'MONEI payment lookup succeeded').toBe(200);
   return await response.json() as {
     status: string;
+    refundedAmount?: number;
     nextAction?: { redirectUrl: string };
     traceDetails?: { userAgent?: string };
   };
@@ -37,7 +38,7 @@ export async function openHosted(page: Page, method: 'MONEI_CARD' | 'MONEI_PAYPA
 export async function readOrder(orderNo: string) {
   const response = await harness(`/_test/order/read?orderNo=${encodeURIComponent(orderNo)}`);
   expect(response.status, 'the harness found the order').toBe(200);
-  return await response.json() as { status: number; paymentStatus: number; notifyPaths: string[] };
+  return await response.json() as { status: number; paymentStatus: number; moneiStatus?: string; notifyPaths: string[] };
 }
 
 export async function payCardOnHostedPage(page: Page) {
