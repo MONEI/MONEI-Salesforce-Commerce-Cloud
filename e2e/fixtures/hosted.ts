@@ -25,8 +25,8 @@ export async function getPayment(paymentId: string) {
   };
 }
 
-export async function openHosted(page: Page, method: 'MONEI_CARD' | 'MONEI_PAYPAL', customerNo?: string) {
-  const response = await harness('/_test/order/create', { method, customerNo });
+export async function openHosted(page: Page, method: 'MONEI_CARD' | 'MONEI_PAYPAL', customerNo?: string, saveCard?: boolean) {
+  const response = await harness('/_test/order/create', { method, customerNo, saveCard });
   expect(response.status, 'the harness created and authorized an order').toBe(201);
   const order = await response.json() as HostedOrder;
   expect(order.paymentId, 'MONEI returned a payment ID').toBeTruthy();

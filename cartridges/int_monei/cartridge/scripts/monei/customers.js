@@ -122,17 +122,16 @@ function forgetCustomerId(customerNo, staleId, mode) {
     }
 }
 
-function deletePaymentMethod(entry) {
+function deletePaymentMethod(entry, customerNo) {
     let mode;
     let accountId;
     let id;
     try {
-        const profile = customer.profile;
         mode = entry.custom.moneiMode;
         accountId = entry.custom.moneiAccountId;
         const token = entry.creditCardToken;
-        if (!profile || !accountId || !token) return;
-        const row = CustomObjectMgr.getCustomObject(type, mappingKey(profile.customerNo, accountId, mode));
+        if (!customerNo || !accountId || !token) return;
+        const row = CustomObjectMgr.getCustomObject(type, mappingKey(customerNo, accountId, mode));
         if (!row) return;
         id = row.custom.moneiCustomerId;
         const credentials = config.credentials(mode);

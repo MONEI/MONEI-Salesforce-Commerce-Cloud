@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
 
 const load = createRequire(import.meta.url);
 const CustomerMgr = load('dw/customer/CustomerMgr');
@@ -25,7 +25,6 @@ beforeEach(() => {
   Site.current.setCustomPreferenceValue('moneiTestAccountId', 'account');
   Site.current.setCustomPreferenceValue('moneiLiveAccountId', 'account');
 });
-afterEach(() => vi.unstubAllGlobals());
 
 function send(handler: (call: Exchange) => { statusCode: number; text?: string }) {
   const exchange = vi.fn(handler);
@@ -73,7 +72,6 @@ function orderFor(buyer?: ReturnType<typeof CustomerMgr.createCustomer>, method 
 
 function walletEntry(mode = 'test') {
   const buyer = CustomerMgr.createCustomer('buyer', profileFields);
-  vi.stubGlobal('customer', buyer);
   const entry = buyer.profile.wallet.createPaymentInstrument('MONEI_CARD');
   entry.setCreditCardToken('test-card-reference');
   Object.assign(entry.custom, { moneiMode: mode, moneiAccountId: 'account' });
@@ -145,7 +143,7 @@ test('a removed legacy card keeps its buyer mapping and uses the wallet entry’
   seedMapping('live-customer', 'live');
   const exchange = send(() => ({ statusCode: 404 }));
 
-  deletePaymentMethod(entry);
+  deletePaymentMethod(entry, 'buyer');
 
   expect(argumentsOf(exchange)).toEqual([['DELETE', '/customers/live-customer/payment-methods/test-card-reference', 'fixture-live']]);
   expect(mapping('buyer_account_live')).toBe('live-customer');
@@ -157,7 +155,7 @@ test.each([[409, 'warn'], [500, 'error']])('a card HTTP %i refusal keeps the map
   seedMapping('linked');
   send(() => ({ statusCode }));
 
-  deletePaymentMethod(entry);
+  deletePaymentMethod(entry, 'buyer');
 
   expect(mapping()).toBe('linked');
   expect(Logger.entries).toEqual([expect.objectContaining({ level, message: expect.stringContaining('linked (account account, mode test') })]);
@@ -297,7 +295,7 @@ test('deleting a card for an unlinked buyer never calls MONEI with an empty cust
   const entry = walletEntry();
   const exchange = send(() => ({ statusCode: 204 }));
 
-  deletePaymentMethod(entry);
+  deletePaymentMethod(entry, 'buyer');
 
   expect(exchange).not.toHaveBeenCalled();
 });

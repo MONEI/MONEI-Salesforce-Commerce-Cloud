@@ -11,6 +11,7 @@ const api = require('./api');
 const config = require('./config');
 const log = require('./log');
 const { isMoneiMethod } = require('./payload');
+const wallet = require('./wallet');
 
 const placedHook = 'app.monei.order.placed';
 const unpaidFinalStatuses = new Set(['FAILED', 'CANCELED', 'EXPIRED']);
@@ -173,6 +174,8 @@ function sync(order, opts = {}) {
         || (refunded && (statusChanged || failAndReopen)))) {
         log.critical('MONEI payment is {0} for unplaced order {1}', status, order.orderNo);
     }
+
+    if (place && !placementFailed) wallet.saveFromPayment(order, payment);
 
     if (emailClaimed && HookMgr.hasHook(placedHook)) {
         try {

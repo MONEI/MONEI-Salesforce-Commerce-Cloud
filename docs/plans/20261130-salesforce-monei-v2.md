@@ -484,7 +484,7 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
   - Functions:
     - `getOrCreateCustomerId(profile, order)`;
     - `forgetCustomerId(customerNo, staleId)`;
-    - `deletePaymentMethod(entry)`, which uses the entry's own mode, account and token;
+    - `deletePaymentMethod(entry, customerNo)`, which uses the shopper's mapping and the entry's own mode, account and token;
     - `deleteCustomer(customerNo)`.
   - **Mapping:** `MoneiCustomer` rows. The create and its commit sit in one `Transaction.wrap`. Any exception there, a duplicate key included, means "another request may have won": read the row again with `CustomObjectMgr.getCustomObject`.
   - **Re-check after the save:** `CustomerMgr.getCustomerByCustomerNumber` still finds the profile.
@@ -500,11 +500,11 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
     - `creditCardNumber`, masked from last4;
     - `creditCardExpirationMonth`/`Year`, from `card.expiration` (epoch seconds, UTC);
     - `creditCardToken`;
-    - `moneiMode` and `moneiAccountId`.
+    - `moneiMode` from the order and `moneiAccountId` from the MONEI payment.
   - **`listForCheckout(customer)`:** the `MONEI_CARD` entries of the current mode and account.
 - **SFRA wallet changes:**
   - `server.append('Begin')` in `controllers/Checkout.js` adds `moneiSavedCards` from `listForCheckout` (task 13).
-  - `server.append('DeletePayment')` in `controllers/PaymentInstruments.js`: when the instrument being removed is `MONEI_CARD`, call `customers.deletePaymentMethod(entry)`. It is fail-open: the wallet entry is removed either way.
+  - `server.append('DeletePayment')` in `controllers/PaymentInstruments.js`: when the instrument being removed is `MONEI_CARD`, call `customers.deletePaymentMethod(entry, customerNo)` with the signed-in shopper's customer number. It is fail-open: the wallet entry is removed either way.
   - `server.prepend('AddPayment')` and `server.prepend('SavePayment')` in the same controller: 404 when `CREDIT_CARD` is inactive and `MONEI_CARD` is active; otherwise `next()`.
 - **Contract v9** (the shared file, through the WooCommerce thread):
   - "SDK rules" is scoped to the PHP plugins.
@@ -915,8 +915,8 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
 - Modify: `cartridges/int_monei/cartridge/scripts/monei/sync.js` (call `wallet.saveFromPayment` after the commit that placed the order), `cartridges/int_monei_sfra/cartridge/controllers/Checkout.js` (`moneiSavedCards`), `test/harness/server.ts` (`/_test/wallet/read`, `/_test/wallet/delete`, `/_test/payment/createWithToken`, `saveCard` and `savedCardUUID` on `order/create`)
 - Create: `test/unit/int_monei/wallet.test.ts`, `test/unit/int_monei_sfra/paymentInstruments.test.ts`, `e2e/specs/saved-cards.spec.ts`
 
-- [ ] Implement `wallet.saveFromPayment`, `wallet.listForCheckout`, the `Checkout-Begin` addition, the `DeletePayment` append, and the `AddPayment`/`SavePayment` prepends, as in Technical Details.
-- [ ] Unit tests:
+- [x] Implement `wallet.saveFromPayment`, `wallet.listForCheckout`, the `Checkout-Begin` addition, the `DeletePayment` append, and the `AddPayment`/`SavePayment` prepends, as in Technical Details.
+- [x] Unit tests:
   - `saveFromPayment`:
     - a second SUCCEEDED sync of the same payment adds no second entry;
     - a guest order with a token adds nothing;
@@ -933,11 +933,11 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
     - another account's card offered;
     - a card left live at MONEI after the buyer deletes it;
     - a raw card number accepted, or a store's own card processor broken.
-- [ ] Harness spec:
+- [x] Harness spec:
   - a 3DS card payment with "save card" adds one wallet entry with the MONEI token;
   - a second order with that saved card reaches SUCCEEDED;
   - the token is read with `wallet/read` before the delete; after the delete, `/_test/payment/createWithToken` (a direct MONEI create with that raw token and the customer id) gets MONEI 400 `Invalid payment method` (contract check a).
-- [ ] `pnpm test` and `pnpm e2e` pass.
+- [x] `pnpm test` and `pnpm e2e` pass.
 
 ### Task 14: BM settings page and Apple Pay domain
 

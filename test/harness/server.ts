@@ -5,6 +5,7 @@ import customerCleanup from '../../cartridges/int_monei/cartridge/scripts/jobs/c
 import api from '../../cartridges/int_monei/cartridge/scripts/monei/api.js';
 import checkout from '../../cartridges/int_monei/cartridge/scripts/monei/checkout.js';
 import config from '../../cartridges/int_monei/cartridge/scripts/monei/config.js';
+import customers from '../../cartridges/int_monei/cartridge/scripts/monei/customers.js';
 import notify from '../../cartridges/int_monei/cartridge/scripts/monei/notify.js';
 import operations from '../../cartridges/int_monei/cartridge/scripts/monei/operations.js';
 import { isMoneiMethod } from '../../cartridges/int_monei/cartridge/scripts/monei/payload.js';
@@ -15,6 +16,7 @@ import Basket from '../dw/order/Basket.js';
 import BasketMgr from '../dw/order/BasketMgr.js';
 import OrderMgr from '../dw/order/OrderMgr.js';
 import Site from '../dw/system/Site.js';
+import Transaction from '../dw/system/Transaction.js';
 import { https } from './loader.ts';
 
 const token = process.env.SFCC_HARNESS_TOKEN;
@@ -56,7 +58,10 @@ function parseObject(body: string | null): Record<string, unknown> | null {
   }
 }
 
-function createOrder(method: string, buyer?: ReturnType<typeof CustomerMgr.createCustomer>) {
+function createOrder(method: string, buyer: ReturnType<typeof CustomerMgr.createCustomer> | undefined, options: {
+  saveCard?: boolean;
+  savedCardUUID?: string;
+}) {
   const orderNo = `e2e_${randomBytes(8).toString('hex')}`;
   const context = createRequestContext({ sessionId: orderNo });
   return withRequest(context, () => {
@@ -64,7 +69,11 @@ function createOrder(method: string, buyer?: ReturnType<typeof CustomerMgr.creat
     const amount = method === 'MONEI_BIZUM' ? 1.23 : 12.36;
     const basket = new Basket({ amount, customerLocaleID: 'en_US', customer: buyer });
     BasketMgr.setCurrentBasket(basket);
-    basket.createPaymentInstrument(method, basket.totalGrossPrice);
+    const basketInstrument = basket.createPaymentInstrument(method, basket.totalGrossPrice);
+    if (buyer && method === 'MONEI_CARD') {
+      if (options.saveCard) basketInstrument.custom.moneiSaveCard = true;
+      if (options.savedCardUUID) basketInstrument.custom.moneiSavedCardUUID = options.savedCardUUID;
+    }
     const order = OrderMgr.createOrder(basket, orderNo);
     const instrument = order.getPaymentInstruments(method).toArray()[0];
     const result = checkout.authorize(order, instrument, context.request);
@@ -141,7 +150,10 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
       buyer = CustomerMgr.getCustomerByCustomerNumber(payload.customerNo);
       if (!buyer) return send(response, 404);
     }
-    const result = createOrder(payload.method, buyer);
+    const { saveCard, savedCardUUID } = payload;
+    if ((saveCard !== undefined && typeof saveCard !== 'boolean')
+      || (savedCardUUID !== undefined && typeof savedCardUUID !== 'string')) return send(response, 400);
+    const result = createOrder(payload.method, buyer, { saveCard, savedCardUUID });
     return result ? send(response, 201, result) : send(response, 502);
   }
   if (pathname === '/_test/profile/create' && request.method === 'POST') {
@@ -185,6 +197,50 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
     if (typeof payload?.id !== 'string' || !credentials) return send(response, 400);
     const result = api.deleteCustomer(credentials.apiKey, payload.id);
     return send(response, result.ok ? 204 : (result.status === 404 ? 404 : 502));
+  }
+  if (pathname === '/_test/wallet/read' && request.method === 'GET') {
+    const customerNo = searchParams.get('customerNo');
+    const buyer = customerNo && CustomerMgr.getCustomerByCustomerNumber(customerNo);
+    if (!buyer) return send(response, 404);
+    const cards = buyer.profile.wallet.getPaymentInstruments('MONEI_CARD').toArray().map((entry) => ({
+      uuid: entry.UUID,
+      last4: entry.creditCardNumberLastDigits,
+      paymentToken: entry.creditCardToken,
+    }));
+    response.setHeader('Cache-Control', 'no-store');
+    return send(response, 200, cards);
+  }
+  if (pathname === '/_test/wallet/delete' && request.method === 'POST') {
+    const payload = parseObject(await readBody(request, 16_384));
+    if (typeof payload?.customerNo !== 'string' || typeof payload.uuid !== 'string') return send(response, 400);
+    const buyer = CustomerMgr.getCustomerByCustomerNumber(payload.customerNo);
+    if (!buyer) return send(response, 404);
+    const wallet = buyer.profile.wallet;
+    const entry = wallet.getPaymentInstruments('MONEI_CARD').toArray().find((card) => card.UUID === payload.uuid);
+    if (!entry) return send(response, 404);
+    customers.deletePaymentMethod(entry, payload.customerNo);
+    Transaction.wrap(() => wallet.removePaymentInstrument(entry));
+    return send(response, 204);
+  }
+  if (pathname === '/_test/payment/createWithToken' && request.method === 'POST') {
+    const payload = parseObject(await readBody(request, 16_384));
+    const credentials = config.credentials('test');
+    if (typeof payload?.customerId !== 'string' || typeof payload.paymentToken !== 'string' || !credentials) {
+      return send(response, 400);
+    }
+    const result = api.createPayment(credentials.apiKey, {
+      orderId: `e2e_${randomBytes(8).toString('hex')}`,
+      amount: 1236,
+      currency: 'EUR',
+      allowedPaymentMethods: ['card'],
+      customerId: payload.customerId,
+      paymentToken: payload.paymentToken,
+    });
+    if (result.ok) return send(response, 201);
+    if (result.status === 400 && result.message === 'Invalid payment method') {
+      return send(response, 400, { message: 'Invalid payment method' });
+    }
+    return send(response, result.status || 502);
   }
   const operation = pathname.slice('/_test/op/'.length);
   if (request.method === 'POST' && pathname.startsWith('/_test/op/')

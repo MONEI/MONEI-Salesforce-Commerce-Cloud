@@ -6,6 +6,7 @@ const Site = require('dw/system/Site');
 const Currency = require('dw/util/Currency');
 const URLUtils = require('dw/web/URLUtils');
 const config = require('./config');
+const { listForCheckout } = require('./wallet');
 const customers = require('./customers');
 const log = require('./log');
 
@@ -57,15 +58,9 @@ function addressDetails(address, email) {
     });
 }
 
-function savedCardToken(buyer, uuid, mode = config.mode()) {
-    if (!uuid || !buyer || !buyer.registered || !buyer.authenticated || !buyer.profile) return undefined;
-    const credentials = config.credentials(mode);
-    if (!credentials || !credentials.accountId) return undefined;
-
-    const card = buyer.profile.wallet.getPaymentInstruments('MONEI_CARD').toArray().find((entry) => (
-        entry.UUID === uuid && entry.creditCardToken && entry.custom.moneiMode === mode
-        && entry.custom.moneiAccountId === credentials.accountId
-    ));
+function savedCardToken(buyer, uuid, mode) {
+    if (!uuid) return undefined;
+    const card = listForCheckout(buyer, mode).find((entry) => entry.UUID === uuid);
     return card && card.creditCardToken;
 }
 
