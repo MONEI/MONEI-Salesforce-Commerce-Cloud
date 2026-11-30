@@ -51,6 +51,7 @@ function runRoute(controller, name, fields = {}) {
     querystring: {},
     form: {},
     httpHeaders: request.httpHeaders,
+    locale: { id: request.locale },
     session,
     ...fields,
   };

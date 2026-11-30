@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { harness } from './hosted.ts';
 
 type PaymentMethod = 'MONEI_CARD' | 'MONEI_BIZUM' | 'MONEI_PAYPAL' | 'MONEI_WALLET';
 type Order = { orderNo: string; paymentId: string; transactionType: 'SALE' | 'AUTH'; returnUrl: string };
@@ -11,11 +12,7 @@ function escapeAttribute(value: string) {
 }
 
 export async function openOnsite(page: Page, method: PaymentMethod) {
-  const response = await fetch(new URL('/_test/order/create', process.env.SFCC_HARNESS_URL), {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${process.env.SFCC_HARNESS_TOKEN}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ method }),
-  });
+  const response = await harness('/_test/order/create', { method });
   expect(response.status, 'the harness created and authorized an order').toBe(201);
   const order = await response.json() as Order;
   expect(order.paymentId, 'MONEI returned a payment ID').toBeTruthy();

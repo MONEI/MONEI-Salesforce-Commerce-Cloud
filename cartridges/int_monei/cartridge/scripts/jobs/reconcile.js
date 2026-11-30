@@ -1,13 +1,11 @@
 'use strict';
 
-/* eslint no-unused-vars: ["error", { "caughtErrors": "none" }] -- SFCC 22.7 requires a catch binding. */
-
 const Order = require('dw/order/Order');
 const OrderMgr = require('dw/order/OrderMgr');
 const Status = require('dw/system/Status');
 const Transaction = require('dw/system/Transaction');
 const log = require('../monei/log');
-const { isMoneiMethod } = require('../monei/payload');
+const { moneiInstrument } = require('../monei/payload');
 const { sync } = require('../monei/sync');
 
 const minute = 60 * 1000;
@@ -15,7 +13,7 @@ const failedPayments = new Set(['FAILED', 'CANCELED', 'EXPIRED', 'REFUNDED']);
 
 function abandonedInstrument(order, age) {
     if (!order || order.status.value !== Order.ORDER_STATUS_CREATED || order.custom.moneiPlaceError || age <= 30 * minute) return null;
-    const instrument = order.getPaymentInstruments().toArray().find((entry) => isMoneiMethod(entry.paymentMethod));
+    const instrument = moneiInstrument(order);
     if (!instrument) return null;
     const abandonedUnbound = age > 60 * minute && !instrument.paymentTransaction.transactionID;
     return abandonedUnbound || failedPayments.has(order.custom.moneiStatus) ? instrument : null;

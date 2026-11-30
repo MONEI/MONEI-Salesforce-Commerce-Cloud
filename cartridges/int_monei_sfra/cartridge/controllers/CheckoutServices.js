@@ -1,7 +1,5 @@
 'use strict';
 
-/* eslint no-unused-vars: ["error", { "caughtErrors": "none" }] -- SFCC 22.7 requires a catch binding. */
-
 const server = require('server');
 const BasketMgr = require('dw/order/BasketMgr');
 const OrderMgr = require('dw/order/OrderMgr');
@@ -21,7 +19,7 @@ const config = require('*/cartridge/scripts/monei/config');
 const log = require('*/cartridge/scripts/monei/log');
 const { isMoneiMethod } = require('*/cartridge/scripts/monei/payload');
 const { fetchPayment, matchesOrder } = require('*/cartridge/scripts/monei/sync');
-const moneiOrders = require('../scripts/moneiOrders');
+const moneiOrders = require('*/cartridge/scripts/moneiOrders');
 
 server.extend(module.superModule);
 
@@ -122,7 +120,7 @@ server.prepend('PlaceOrder', server.middleware.https, function (req, res, next) 
         this.emit('route:Complete', req, res);
     };
 
-    if (request.httpHeaders['x-requested-with'] !== 'XMLHttpRequest') {
+    if (req.httpHeaders['x-requested-with'] !== 'XMLHttpRequest') {
         res.setStatusCode(403);
         return complete({});
     }
@@ -164,11 +162,11 @@ server.prepend('PlaceOrder', server.middleware.https, function (req, res, next) 
     if (refusal) {
         const current = OrderMgr.getOrder(order.orderNo, order.orderToken);
         refusePayment(current, method);
-        const result = commitPostAuth(order, (latest) => {
+        const failure = commitPostAuth(order, (latest) => {
             latest.custom.moneiPostAuth = 'refused';
             return OrderMgr.failOrder(latest, true);
         });
-        if (result.isError()) log.critical('Could not fail MONEI order {0} after post-auth refusal', order.orderNo);
+        if (failure.isError()) log.critical('Could not fail MONEI order {0} after post-auth refusal', order.orderNo);
         return complete(refusal);
     }
 

@@ -21,6 +21,7 @@ export async function getPayment(paymentId: string) {
     customerId?: string;
     refundedAmount?: number;
     nextAction?: { redirectUrl: string };
+    paymentMethod?: { card?: { cardholderName?: string } };
     traceDetails?: { userAgent?: string };
   };
 }

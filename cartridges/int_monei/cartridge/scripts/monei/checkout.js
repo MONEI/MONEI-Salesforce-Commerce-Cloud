@@ -8,7 +8,7 @@ const config = require('./config');
 const customers = require('./customers');
 const log = require('./log');
 const payload = require('./payload');
-const { fetchPayment, matchesOrder, sync } = require('./sync');
+const { fetchPayment, isPlaced, matchesOrder, sync } = require('./sync');
 
 function recordCreate(order, method, payment, retried) {
     let writesComplete = false;
@@ -93,7 +93,7 @@ function authorize(order, instrument, request) {
 function returnOutcome(order) {
     if (order.status.value === Order.ORDER_STATUS_FAILED) return { outcome: 'failed', basketReopened: false };
 
-    const instrument = order.getPaymentInstruments().toArray().find((entry) => payload.isMoneiMethod(entry.paymentMethod));
+    const instrument = payload.moneiInstrument(order);
     const id = instrument && instrument.paymentTransaction.transactionID;
     let payment = fetchPayment(order, id);
     if (order.status.value === Order.ORDER_STATUS_CREATED && payment && payment.status === 'PENDING'
@@ -104,7 +104,7 @@ function returnOutcome(order) {
 
     let basketReopened = false;
     if (payment) {
-        for (let attempt = 0; attempt < 2; attempt += 1) {
+        for (let attempt = 0; attempt < 2; attempt++) {
             try {
                 basketReopened = sync(order, { payment, reopenBasket: true }).basketReopened;
                 break;
@@ -118,8 +118,7 @@ function returnOutcome(order) {
 
     const status = order.status.value;
     if (status === Order.ORDER_STATUS_FAILED) return { outcome: 'failed', basketReopened };
-    if (status === Order.ORDER_STATUS_NEW || status === Order.ORDER_STATUS_OPEN
-        || status === Order.ORDER_STATUS_COMPLETED) return { outcome: 'placed', basketReopened: false };
+    if (isPlaced(status)) return { outcome: 'placed', basketReopened: false };
     return { outcome: 'pending', basketReopened: false };
 }
 

@@ -9,19 +9,27 @@ function mode() {
     return (preference && preference.value) === 'live' ? 'live' : 'test';
 }
 
+function credentialPreference(mode) {
+    return mode === 'live' ? 'moneiLive' : 'moneiTest';
+}
+
 function credentials(selectedMode) {
     if (selectedMode !== 'live' && selectedMode !== 'test') return null;
 
     const site = Site.current;
-    const live = selectedMode === 'live';
-    const apiKey = live ? site.getCustomPreferenceValue('moneiLiveApiKey') : site.getCustomPreferenceValue('moneiTestApiKey');
+    const preference = credentialPreference(selectedMode);
+    const apiKey = site.getCustomPreferenceValue(preference + 'ApiKey');
     if (!apiKey) return null;
 
     return {
-        accountId: live ? site.getCustomPreferenceValue('moneiLiveAccountId') : site.getCustomPreferenceValue('moneiTestAccountId'),
+        accountId: site.getCustomPreferenceValue(preference + 'AccountId'),
         apiKey,
-        signingSecret: live ? site.getCustomPreferenceValue('moneiLiveSigningSecret') : site.getCustomPreferenceValue('moneiTestSigningSecret'),
+        signingSecret: site.getCustomPreferenceValue(preference + 'SigningSecret'),
     };
+}
+
+function isKeyFormat(key, prefix) {
+    return typeof key === 'string' && key.startsWith(prefix) && key !== prefix && !/\s/.test(key);
 }
 
 function isConnectKey(key) {
@@ -42,4 +50,7 @@ function orderIdPrefix() {
     return Site.current.getCustomPreferenceValue('moneiOrderIdPrefix') || '';
 }
 
-module.exports = { mode, credentials, isConnectKey, transactionType, isOnsite, onsiteMethods, orderIdPrefix, CONNECT_ENABLED: false };
+module.exports = {
+    mode, credentials, credentialPreference, isKeyFormat, isConnectKey, transactionType, isOnsite,
+    onsiteMethods, orderIdPrefix, CONNECT_ENABLED: false,
+};

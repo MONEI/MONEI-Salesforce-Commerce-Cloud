@@ -1,8 +1,5 @@
 'use strict';
 
-/* global response: readonly */
-/* eslint no-unused-vars: ["error", { "caughtErrors": "none" }] -- SFCC 22.7 requires a catch binding. */
-
 const Order = require('dw/order/Order');
 const OrderMgr = require('dw/order/OrderMgr');
 const ISML = require('dw/template/ISML');
@@ -12,7 +9,7 @@ const Resource = require('dw/web/Resource');
 const URLUtils = require('dw/web/URLUtils');
 const operations = require('*/cartridge/scripts/monei/operations');
 const log = require('*/cartridge/scripts/monei/log');
-const { isMoneiMethod } = require('*/cartridge/scripts/monei/payload');
+const { moneiInstrument } = require('*/cartridge/scripts/monei/payload');
 const { fetchPayment, matchesOrder, sync } = require('*/cartridge/scripts/monei/sync');
 
 function parameter(name) {
@@ -54,7 +51,7 @@ function detail() {
         }
     }
 
-    const instrument = order.getPaymentInstruments().toArray().find((entry) => isMoneiMethod(entry.paymentMethod));
+    const instrument = moneiInstrument(order);
     const id = instrument && instrument.paymentTransaction.transactionID;
     const payment = id && fetchPayment(order, id);
     if (payment && matchesOrder(order, payment, id)) {

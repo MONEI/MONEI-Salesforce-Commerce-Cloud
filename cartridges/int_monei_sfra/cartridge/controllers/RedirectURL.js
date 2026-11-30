@@ -1,10 +1,8 @@
 'use strict';
 
-/* global response: readonly */
-
 const server = require('server');
 const URLRedirectMgr = require('dw/web/URLRedirectMgr');
-const applePayDomainAssociation = require('../scripts/monei/applePayDomainAssociation');
+const applePayDomainAssociation = require('*/cartridge/scripts/monei/applePayDomainAssociation');
 
 server.extend(module.superModule);
 

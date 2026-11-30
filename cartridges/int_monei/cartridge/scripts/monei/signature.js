@@ -1,7 +1,5 @@
 'use strict';
 
-/* eslint no-unused-vars: ["error", { "caughtErrors": "none" }] -- SFCC 22.7 requires a catch binding. */
-
 const Encoding = require('dw/crypto/Encoding');
 const Mac = require('dw/crypto/Mac');
 const Bytes = require('dw/util/Bytes');

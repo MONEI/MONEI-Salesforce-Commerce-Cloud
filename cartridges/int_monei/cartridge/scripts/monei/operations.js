@@ -1,14 +1,12 @@
 'use strict';
 
-/* eslint no-unused-vars: ["error", { "caughtErrors": "none" }] -- SFCC 22.7 requires a catch binding. */
-
 const Order = require('dw/order/Order');
 const OrderMgr = require('dw/order/OrderMgr');
 const Transaction = require('dw/system/Transaction');
 const api = require('./api');
 const config = require('./config');
 const log = require('./log');
-const { isMoneiMethod } = require('./payload');
+const { moneiInstrument } = require('./payload');
 const { matchesOrder, sync } = require('./sync');
 
 const canceledStatuses = new Set(['CANCELED', 'EXPIRED', 'FAILED']);
@@ -24,7 +22,7 @@ function apiRefusal(result) {
 }
 
 function operate(order, action, amount, operator, decide) {
-    const instrument = order.getPaymentInstruments().toArray().find((entry) => isMoneiMethod(entry.paymentMethod));
+    const instrument = moneiInstrument(order);
     const id = instrument && instrument.paymentTransaction.transactionID;
     const credentials = config.credentials(order.custom.moneiMode);
     if (!id || !credentials) return refused('operation.unavailable');

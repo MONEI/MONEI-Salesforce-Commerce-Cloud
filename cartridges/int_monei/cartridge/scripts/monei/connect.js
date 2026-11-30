@@ -1,7 +1,5 @@
 'use strict';
 
-/* eslint no-unused-vars: ["error", { "caughtErrors": "none" }] -- SFCC 22.7 requires a catch binding. */
-
 const Encoding = require('dw/crypto/Encoding');
 const MessageDigest = require('dw/crypto/MessageDigest');
 const SecureRandom = require('dw/crypto/SecureRandom');
@@ -113,8 +111,7 @@ function exchange(code, verifier, redirectUri) {
 
 function checkKey(mode, credentials) {
     const { apiKey, accountId, signingSecret } = credentials;
-    const prefix = `mk_${mode}_`;
-    if (typeof apiKey !== 'string' || !apiKey.startsWith(prefix) || apiKey === prefix || /\s/.test(apiKey)
+    if (!config.isKeyFormat(apiKey, `mk_${mode}_`)
         || typeof accountId !== 'string' || !accountId.trim() || typeof signingSecret !== 'string' || !signingSecret.trim()) {
         return 'keyRejected';
     }
@@ -127,7 +124,7 @@ function checkKey(mode, credentials) {
 
 function writeCredentials(mode, credentials) {
     const site = Site.current;
-    const preference = mode === 'test' ? 'moneiTest' : 'moneiLive';
+    const preference = config.credentialPreference(mode);
     site.setCustomPreferenceValue(preference + 'AccountId', credentials ? credentials.accountId : null);
     site.setCustomPreferenceValue(preference + 'ApiKey', credentials ? credentials.apiKey : null);
     site.setCustomPreferenceValue(preference + 'SigningSecret', credentials ? credentials.signingSecret : null);

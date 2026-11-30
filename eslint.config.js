@@ -27,7 +27,7 @@ export default [
     files: [cartridgeServer],
     languageOptions: {
       sourceType: 'commonjs',
-      globals: { dw: 'readonly', empty: 'readonly', request: 'readonly', session: 'readonly', customer: 'readonly' },
+      globals: { dw: 'readonly', empty: 'readonly', request: 'readonly', response: 'readonly', session: 'readonly', customer: 'readonly' },
     },
     rules: {
       ...es.configs['flat/restrict-to-es2015'].rules,
@@ -39,6 +39,8 @@ export default [
       'es-x/no-promise': 'error',
       'es-x/no-rest-parameters': 'error',
       'es-x/no-spread-elements': 'error',
+      // SFCC 22.7 requires a catch binding.
+      'no-unused-vars': ['error', { caughtErrors: 'none' }],
       'no-restricted-syntax': ['error', {
         selector: ':matches(ForStatement, ForInStatement, ForOfStatement, WhileStatement, DoWhileStatement) VariableDeclaration[kind="const"]',
         message: 'Use let in loops: Rhino can bind const once per function, so later iterations keep the first value.',

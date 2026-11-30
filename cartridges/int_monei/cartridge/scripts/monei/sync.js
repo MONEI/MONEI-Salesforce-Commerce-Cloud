@@ -1,7 +1,5 @@
 'use strict';
 
-/* eslint no-unused-vars: ["error", { "caughtErrors": "none" }] -- SFCC 22.7 requires a catch binding. */
-
 const Order = require('dw/order/Order');
 const OrderMgr = require('dw/order/OrderMgr');
 const HookMgr = require('dw/system/HookMgr');
@@ -10,7 +8,7 @@ const Currency = require('dw/util/Currency');
 const api = require('./api');
 const config = require('./config');
 const log = require('./log');
-const { isMoneiMethod } = require('./payload');
+const { moneiInstrument } = require('./payload');
 const wallet = require('./wallet');
 
 const placedHook = 'app.monei.order.placed';
@@ -76,10 +74,14 @@ function isStaleStatus(previous, next) {
     return statusRanks.get(next) < previousRank;
 }
 
+function isPlaced(status) {
+    return status === Order.ORDER_STATUS_NEW || status === Order.ORDER_STATUS_OPEN || status === Order.ORDER_STATUS_COMPLETED;
+}
+
 function sync(order, opts) {
     opts = opts || {};
     const result = { basketReopened: false, postAuthPending: false };
-    const instrument = order.getPaymentInstruments().toArray().find((entry) => isMoneiMethod(entry.paymentMethod));
+    const instrument = moneiInstrument(order);
     if (!instrument) return result;
 
     const transaction = instrument.paymentTransaction;
@@ -102,8 +104,7 @@ function sync(order, opts) {
     const failed = orderStatus === Order.ORDER_STATUS_FAILED;
     const cancelled = orderStatus === Order.ORDER_STATUS_CANCELLED;
     const closed = failed || cancelled;
-    const placed = orderStatus === Order.ORDER_STATUS_NEW || orderStatus === Order.ORDER_STATUS_OPEN
-        || orderStatus === Order.ORDER_STATUS_COMPLETED;
+    const placed = isPlaced(orderStatus);
     if (!created && !closed && !placed) return result;
 
     const authorized = status === 'AUTHORIZED';
@@ -194,4 +195,4 @@ function sync(order, opts) {
     return result;
 }
 
-module.exports = { sync, fetchPayment, matchesOrder };
+module.exports = { sync, fetchPayment, matchesOrder, isPlaced };

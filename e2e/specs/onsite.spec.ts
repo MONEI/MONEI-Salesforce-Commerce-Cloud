@@ -1,8 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
-import { readOrder } from '../fixtures/hosted.ts';
+import { getPayment, readOrder } from '../fixtures/hosted.ts';
 import { openOnsite } from '../fixtures/onsite.ts';
 import { approveInPayPal, openPayPalFromButton, PAYPAL_TEST_TIMEOUT } from '../utils/paypal.ts';
-import { testApiKey } from '../utils/preflight.ts';
 
 // SDK requests can contain a payment token and the PayPal popup contains sandbox credentials.
 test.use({ trace: 'off', screenshot: 'off', video: 'off' });
@@ -30,14 +29,6 @@ async function answerChallenge(page: Page, outcome: 'complete' | 'fail') {
   // Keyboard input follows focus into the second cross-origin frame.
   await button.focus();
   await page.keyboard.press('Enter');
-}
-
-async function getPayment(id: string) {
-  const response = await fetch(`https://api.monei.com/v1/payments/${encodeURIComponent(id)}`, {
-    headers: { Authorization: testApiKey() },
-  });
-  expect(response.status, 'MONEI payment lookup succeeded').toBe(200);
-  return await response.json() as { status: string; paymentMethod?: { card?: { cardholderName?: string } } };
 }
 
 async function afterReturn(page: Page, url: string, complete: () => Promise<void>) {

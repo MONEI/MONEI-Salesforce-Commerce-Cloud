@@ -1,7 +1,5 @@
 'use strict';
 
-/* eslint no-unused-vars: ["error", { "caughtErrors": "none" }] -- SFCC 22.7 requires a catch binding. */
-
 const Transaction = require('dw/system/Transaction');
 const config = require('./config');
 const log = require('./log');

@@ -1,7 +1,5 @@
 'use strict';
 
-/* eslint no-unused-vars: ["error", { "caughtErrors": "none" }] -- SFCC 22.7 requires a catch binding. */
-
 const Order = require('dw/order/Order');
 const OrderMgr = require('dw/order/OrderMgr');
 const api = require('./api');
@@ -79,8 +77,8 @@ function handle(rawBody, header) {
     }
 
     try {
-        const result = sync(order, { payment, untrusted: !verified });
-        return { status: result.postAuthPending ? 503 : 200, path };
+        const syncResult = sync(order, { payment, untrusted: !verified });
+        return { status: syncResult.postAuthPending ? 503 : 200, path };
     } catch (error) {
         if (error.name !== 'ConflictError') throw error;
         return { status: 503, path };

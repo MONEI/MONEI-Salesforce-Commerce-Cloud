@@ -1,8 +1,5 @@
 'use strict';
 
-/* global response: readonly */
-/* eslint no-unused-vars: ["error", { "caughtErrors": "none" }] -- SFCC 22.7 requires a catch binding. */
-
 const ISML = require('dw/template/ISML');
 const CSRFProtection = require('dw/web/CSRFProtection');
 const URLUtils = require('dw/web/URLUtils');

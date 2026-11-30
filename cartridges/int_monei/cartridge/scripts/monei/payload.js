@@ -1,7 +1,5 @@
 'use strict';
 
-/* eslint no-unused-vars: ["error", { "caughtErrors": "none" }] -- SFCC 22.7 requires a catch binding. */
-
 const Site = require('dw/system/Site');
 const Currency = require('dw/util/Currency');
 const URLUtils = require('dw/web/URLUtils');
@@ -21,6 +19,15 @@ const paymentMethods = {
 
 function isMoneiMethod(method) {
     return Object.prototype.hasOwnProperty.call(paymentMethods, method);
+}
+
+function moneiInstrument(order) {
+    return order.getPaymentInstruments().toArray().find((entry) => isMoneiMethod(entry.paymentMethod));
+}
+
+function language(locale) {
+    const code = (locale || '').split(/[_-]/)[0];
+    return /^[a-z]{2}$/.test(code) ? code : undefined;
 }
 
 function unsendablePayment(reason) {
@@ -83,7 +90,7 @@ function build(order, request) {
     const amount = Math.round(order.totalGrossPrice.value * 100);
     if (!Number.isSafeInteger(amount) || amount <= 0) throw unsendablePayment('Amount must be a positive minor-unit integer');
 
-    const instrument = order.getPaymentInstruments().toArray().find((entry) => isMoneiMethod(entry.paymentMethod));
+    const instrument = moneiInstrument(order);
     if (!instrument) throw unsendablePayment('Order has no MONEI payment instrument');
 
     const method = instrument.paymentMethod;
@@ -113,11 +120,10 @@ function build(order, request) {
         name: order.customerName || (billing && billing.name) || (shipping && shipping.name),
         phone: (billing && billing.phone) || (shipping && shipping.phone),
     });
-    const language = (request.locale || '').split(/[_-]/)[0];
     const sessionDetails = omitEmpty({
         ip: request.httpRemoteAddress,
         userAgent: request.httpUserAgent,
-        lang: /^[a-z]{2}$/.test(language) ? language : undefined,
+        lang: language(request.locale),
     });
     if (billing) payload.billingDetails = billing;
     if (shipping) payload.shippingDetails = shipping;
@@ -157,4 +163,4 @@ function linkCustomer(order, body) {
     return null;
 }
 
-module.exports = { build, isMoneiMethod, linkCustomer, savedCardToken };
+module.exports = { build, isMoneiMethod, moneiInstrument, language, linkCustomer, savedCardToken };

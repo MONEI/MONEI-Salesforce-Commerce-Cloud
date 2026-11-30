@@ -1,7 +1,5 @@
 'use strict';
 
-/* eslint no-unused-vars: ["error", { "caughtErrors": "none" }] -- SFCC 22.7 requires a catch binding. */
-
 const LocalServiceRegistry = require('dw/svc/LocalServiceRegistry');
 const System = require('dw/system/System');
 const version = require('./version');
@@ -57,8 +55,8 @@ function call(key, method, route, segments, body) {
         const status = Number(result.error);
         if (!(status >= 100 && status < 600)) return { ok: false, status: 0 };
 
-        const error = parseJsonOrNull(result.errorMessage);
-        return { ok: false, status, message: error && typeof error.message === 'string' ? error.message : undefined };
+        const errorBody = parseJsonOrNull(result.errorMessage);
+        return { ok: false, status, message: errorBody && typeof errorBody.message === 'string' ? errorBody.message : undefined };
     } catch (error) {
         return { ok: false, status: 0 };
     }

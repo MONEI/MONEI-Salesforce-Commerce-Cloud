@@ -1,8 +1,5 @@
 'use strict';
 
-/* global response: readonly */
-/* eslint no-unused-vars: ["error", { "caughtErrors": "none" }] -- SFCC 22.7 requires a catch binding. */
-
 const PaymentMgr = require('dw/order/PaymentMgr');
 const Site = require('dw/system/Site');
 const Transaction = require('dw/system/Transaction');
@@ -11,10 +8,7 @@ const CSRFProtection = require('dw/web/CSRFProtection');
 const api = require('*/cartridge/scripts/monei/api');
 const config = require('*/cartridge/scripts/monei/config');
 
-const modes = [
-    { id: 'test', preference: 'moneiTest' },
-    { id: 'live', preference: 'moneiLive' },
-];
+const modes = ['test', 'live'].map((id) => ({ id, preference: config.credentialPreference(id) }));
 
 function parameter(name) {
     return (request.httpParameterMap.get(name).stringValue || '').trim();
@@ -70,10 +64,7 @@ function save() {
         storedKey: site.getCustomPreferenceValue(preference + 'ApiKey'),
         accountId: site.getCustomPreferenceValue(preference + 'AccountId'),
     }));
-    if (credentials.some(({ id, key }) => {
-        const prefix = `pk_${id}_`;
-        return key && (!key.startsWith(prefix) || key === prefix || /\s/.test(key));
-    })) {
+    if (credentials.some(({ id, key }) => key && !config.isKeyFormat(key, `pk_${id}_`))) {
         return refuse(400, 'settings.keyFormat');
     }
     const active = credentials.find(({ id }) => id === mode);
