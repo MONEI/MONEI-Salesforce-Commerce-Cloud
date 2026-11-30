@@ -581,8 +581,8 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
 **Files:**
 - Create: `metadata/sites/RefArch/payment-processors.xml`, `metadata/sites/RefArch/payment-methods.xml`, `metadata/services.xml`, `metadata/meta/system-objecttype-extensions.xml`, `metadata/meta/custom-objecttype-definitions.xml`, `metadata/README.md` (import order, site-id rename), `test/unit/metadata.test.ts`
 
-- [ ] Write the XML as in Technical Details > Metadata, without `jobs.xml`. Tasks 10 and 12 add it.
-- [ ] Drift gate `metadata.test.ts`. It scans `cartridges/` and checks:
+- [x] Write the XML as in Technical Details > Metadata, without `jobs.xml`. Tasks 10 and 12 add it.
+- [x] Drift gate `metadata.test.ts`. It scans `cartridges/` and checks:
   - each `getCustomPreferenceValue('<id>')` id is declared on SitePreferences;
   - each `.custom.<attr>` id is declared on some system or custom object type in the metadata;
   - each `CustomObjectMgr` type is declared;
@@ -592,7 +592,7 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
   - each cartridge with a `hooks.json` has `"hooks"` in its `package.json`;
   - `version.js` equals the `package.json` version.
   - Bugs caught: a preference, attribute, object type or service used but never imported (SFCC returns null and the cartridge silently misbehaves); hooks that never load; a job that points to a renamed script; a missing message; a stale User-Agent version.
-- [ ] `pnpm test` passes.
+- [x] `pnpm test` passes.
 
 ### Task 4: Configuration, logging and the MONEI API client
 

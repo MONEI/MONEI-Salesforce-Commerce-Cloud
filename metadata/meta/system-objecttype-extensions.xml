@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<metadata xmlns="http://www.demandware.com/xml/impex/metadata/2006-10-31">
+    <type-extension type-id="SitePreferences">
+        <custom-attribute-definitions>
+            <attribute-definition attribute-id="moneiMode">
+                <display-name xml:lang="x-default">MONEI mode</display-name>
+                <type>enum-of-string</type>
+                <value-definitions>
+                    <value-definition default="true"><value>test</value></value-definition>
+                    <value-definition><value>live</value></value-definition>
+                </value-definitions>
+            </attribute-definition>
+            <attribute-definition attribute-id="moneiTestAccountId">
+                <display-name xml:lang="x-default">Test account ID</display-name>
+                <type>string</type>
+            </attribute-definition>
+            <attribute-definition attribute-id="moneiLiveAccountId">
+                <display-name xml:lang="x-default">Live account ID</display-name>
+                <type>string</type>
+            </attribute-definition>
+            <attribute-definition attribute-id="moneiTestApiKey">
+                <display-name xml:lang="x-default">Test API key</display-name>
+                <type>password</type>
+            </attribute-definition>
+            <attribute-definition attribute-id="moneiLiveApiKey">
+                <display-name xml:lang="x-default">Live API key</display-name>
+                <type>password</type>
+            </attribute-definition>
+            <attribute-definition attribute-id="moneiTestSigningSecret">
+                <display-name xml:lang="x-default">Test signing secret</display-name>
+                <type>password</type>
+            </attribute-definition>
+            <attribute-definition attribute-id="moneiLiveSigningSecret">
+                <display-name xml:lang="x-default">Live signing secret</display-name>
+                <type>password</type>
+            </attribute-definition>
+            <attribute-definition attribute-id="moneiTransactionType">
+                <display-name xml:lang="x-default">Transaction type</display-name>
+                <type>enum-of-string</type>
+                <value-definitions>
+                    <value-definition default="true"><value>SALE</value></value-definition>
+                    <value-definition><value>AUTH</value></value-definition>
+                </value-definitions>
+            </attribute-definition>
+            <attribute-definition attribute-id="moneiOnsiteMethods">
+                <display-name xml:lang="x-default">Onsite payment methods</display-name>
+                <type>set-of-string</type>
+            </attribute-definition>
+            <attribute-definition attribute-id="moneiOrderIdPrefix">
+                <display-name xml:lang="x-default">Order ID prefix</display-name>
+                <type>string</type>
+            </attribute-definition>
+        </custom-attribute-definitions>
+        <group-definitions>
+            <attribute-group group-id="MONEI">
+                <display-name xml:lang="x-default">MONEI</display-name>
+                <attribute attribute-id="moneiMode"/>
+                <attribute attribute-id="moneiTestAccountId"/>
+                <attribute attribute-id="moneiLiveAccountId"/>
+                <attribute attribute-id="moneiTestApiKey"/>
+                <attribute attribute-id="moneiLiveApiKey"/>
+                <attribute attribute-id="moneiTestSigningSecret"/>
+                <attribute attribute-id="moneiLiveSigningSecret"/>
+                <attribute attribute-id="moneiTransactionType"/>
+                <attribute attribute-id="moneiOnsiteMethods"/>
+                <attribute attribute-id="moneiOrderIdPrefix"/>
+            </attribute-group>
+        </group-definitions>
+    </type-extension>
+    <type-extension type-id="Order">
+        <custom-attribute-definitions>
+            <attribute-definition attribute-id="moneiOrderId">
+                <type>string</type>
+            </attribute-definition>
+            <attribute-definition attribute-id="moneiMode">
+                <type>string</type>
+            </attribute-definition>
+            <attribute-definition attribute-id="moneiStatus">
+                <type>string</type>
+            </attribute-definition>
+            <attribute-definition attribute-id="moneiFraudStatus">
+                <type>string</type>
+            </attribute-definition>
+            <attribute-definition attribute-id="moneiPostAuth">
+                <type>string</type>
+            </attribute-definition>
+            <attribute-definition attribute-id="moneiPlaceError">
+                <type>string</type>
+            </attribute-definition>
+            <attribute-definition attribute-id="moneiEmailClaimed">
+                <type>boolean</type>
+            </attribute-definition>
+        </custom-attribute-definitions>
+    </type-extension>
+    <type-extension type-id="OrderPaymentInstrument">
+        <custom-attribute-definitions>
+            <attribute-definition attribute-id="moneiSaveCard">
+                <type>boolean</type>
+            </attribute-definition>
+            <attribute-definition attribute-id="moneiSavedCardUUID">
+                <type>string</type>
+            </attribute-definition>
+        </custom-attribute-definitions>
+    </type-extension>
+    <type-extension type-id="CustomerPaymentInstrument">
+        <custom-attribute-definitions>
+            <attribute-definition attribute-id="moneiMode">
+                <type>string</type>
+            </attribute-definition>
+            <attribute-definition attribute-id="moneiAccountId">
+                <type>string</type>
+            </attribute-definition>
+        </custom-attribute-definitions>
+    </type-extension>
+</metadata>
