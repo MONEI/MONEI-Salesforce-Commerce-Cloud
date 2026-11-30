@@ -25,6 +25,7 @@ function createServer() {
 
   return {
     middleware: { https },
+    use: (name, ...steps) => declare(name, null, steps),
     get: (name, ...steps) => declare(name, 'GET', steps),
     post: (name, ...steps) => declare(name, 'POST', steps),
     prepend: (name, ...steps) => update(name, steps, true),
@@ -53,6 +54,7 @@ function runRoute(controller, name, fields = {}) {
     session,
     ...fields,
   };
+  req.httpMethod = req.method;
   const res = {
     statusCode: 200,
     viewData: {},
@@ -70,7 +72,7 @@ function runRoute(controller, name, fields = {}) {
     setStatusCode(statusCode) { this.statusCode = statusCode; },
   };
 
-  if (req.method !== route.method) {
+  if (route.method && req.method !== route.method) {
     res.setStatusCode(405);
     return res;
   }

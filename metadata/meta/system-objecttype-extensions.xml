@@ -78,6 +78,9 @@
             <attribute-definition attribute-id="moneiStatus">
                 <type>string</type>
             </attribute-definition>
+            <attribute-definition attribute-id="moneiTransactionType">
+                <type>string</type>
+            </attribute-definition>
             <attribute-definition attribute-id="moneiFraudStatus">
                 <type>string</type>
             </attribute-definition>

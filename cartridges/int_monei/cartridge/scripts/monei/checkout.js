@@ -47,14 +47,14 @@ function authorize(order, instrument, request) {
 
     let body;
     try {
-        const orderId = payload.orderIdFor(order);
+        body = payload.build(order, request);
         Transaction.wrap(() => {
-            order.custom.moneiOrderId = orderId;
+            order.custom.moneiOrderId = body.orderId;
             order.custom.moneiMode = mode;
+            order.custom.moneiTransactionType = body.transactionType;
             order.custom.moneiFraudStatus = request.custom.moneiFraudStatus || 'success';
             order.custom.moneiPostAuth = 'pending';
         });
-        body = payload.build(order, request);
     } catch (error) {
         if (error.name !== 'UnsendablePayment') throw error;
         log.error('Cannot create a MONEI payment for order {0}: {1}', order.orderNo, error.reason);

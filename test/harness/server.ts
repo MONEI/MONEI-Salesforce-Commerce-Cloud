@@ -1,9 +1,14 @@
 import './loader.ts';
-import { timingSafeEqual } from 'node:crypto';
+import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { installRequestGlobals } from '../dw/index.js';
+import checkout from '../../cartridges/int_monei/cartridge/scripts/monei/checkout.js';
+import { isMoneiMethod } from '../../cartridges/int_monei/cartridge/scripts/monei/payload.js';
+import { createRequestContext, installRequestGlobals, withRequest } from '../dw/index.js';
+import Basket from '../dw/order/Basket.js';
+import BasketMgr from '../dw/order/BasketMgr.js';
 import OrderMgr from '../dw/order/OrderMgr.js';
 import Site from '../dw/system/Site.js';
+import { https } from './loader.ts';
 
 const token = process.env.SFCC_HARNESS_TOKEN;
 const localUrl = process.env.SFCC_HARNESS_URL;
@@ -21,7 +26,7 @@ function send(response: ServerResponse, status: number, body?: object) {
   response.end(body ? JSON.stringify(body) : undefined);
 }
 
-async function readPreference(request: IncomingMessage) {
+async function readJson(request: IncomingMessage): Promise<Record<string, unknown> | null> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of request.iterator({ destroyOnReturn: false })) {
@@ -32,19 +37,47 @@ async function readPreference(request: IncomingMessage) {
 
   try {
     const payload = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-    if (typeof payload?.name === 'string' && /^monei[A-Z][a-zA-Z0-9]*$/.test(payload.name) && 'value' in payload) {
-      return payload as { name: string; value: unknown };
-    }
+    return payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : null;
   } catch {
     return null;
   }
-  return null;
+}
+
+function createOrder(method: string) {
+  const orderNo = `e2e_${randomBytes(8).toString('hex')}`;
+  const context = createRequestContext({ sessionId: orderNo });
+  return withRequest(context, () => {
+    // The Bizum test processor only approves amounts under EUR 5.
+    const amount = method === 'MONEI_BIZUM' ? 1.23 : 12.35;
+    const basket = new Basket({ amount, customerLocaleID: 'en_US' });
+    BasketMgr.setCurrentBasket(basket);
+    basket.createPaymentInstrument(method, basket.totalGrossPrice);
+    const order = OrderMgr.createOrder(basket, orderNo);
+    const instrument = order.getPaymentInstruments(method).toArray()[0];
+    if (checkout.authorize(order, instrument, context.request).error) {
+      OrderMgr.failOrder(order, true);
+      return null;
+    }
+    order.custom.moneiPostAuth = 'approved';
+    return {
+      orderNo,
+      paymentId: instrument.paymentTransaction.transactionID,
+      transactionType: order.custom.moneiTransactionType,
+      returnUrl: https('Monei-Return', 'orderID', orderNo),
+    };
+  });
 }
 
 async function handle(request: IncomingMessage, response: ServerResponse) {
   const { pathname, searchParams } = new URL(request.url ?? '/', localUrl);
   if (pathname === '/notify' && request.method === 'POST') return send(response, 200);
-  if (pathname === '/return' && request.method === 'GET') return send(response, 200);
+  if (pathname === '/return' && request.method === 'GET') {
+    const orderNo = searchParams.get('orderID');
+    const order = orderNo && OrderMgr.getOrder(orderNo);
+    if (!order) return send(response, 200);
+    const result = withRequest(createRequestContext({ sessionId: order.orderNo }), () => checkout.returnOutcome(order));
+    return send(response, 200, { outcome: result.outcome });
+  }
 
   const supplied = Buffer.from(request.headers.authorization ?? '');
   if (!pathname.startsWith('/_test/') || supplied.length !== authorization.length || !timingSafeEqual(supplied, authorization)) {
@@ -64,10 +97,18 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
     });
   }
   if (pathname === '/_test/pref/set' && request.method === 'POST') {
-    const preference = await readPreference(request);
-    if (!preference) return send(response, 400);
+    const preference = await readJson(request);
+    if (typeof preference?.name !== 'string' || !/^monei[A-Z][a-zA-Z0-9]*$/.test(preference.name) || !('value' in preference)) {
+      return send(response, 400);
+    }
     Site.current.setCustomPreferenceValue(preference.name, preference.value);
     return send(response, 204);
+  }
+  if (pathname === '/_test/order/create' && request.method === 'POST') {
+    const payload = await readJson(request);
+    if (typeof payload?.method !== 'string' || !isMoneiMethod(payload.method)) return send(response, 400);
+    const result = createOrder(payload.method);
+    return result ? send(response, 201, result) : send(response, 502);
   }
   return send(response, 404);
 }

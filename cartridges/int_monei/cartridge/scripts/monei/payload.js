@@ -101,7 +101,7 @@ function build(order, request) {
         cancelUrl: returnUrl,
         callbackUrl: URLUtils.https('Monei-Notify').toString(),
         allowedPaymentMethods: paymentMethods[method].slice(),
-        transactionType: deferred || method === 'MONEI_BIZUM' ? 'SALE' : config.transactionType(),
+        transactionType: deferred || method === 'MONEI_BIZUM' ? 'SALE' : (order.custom.moneiTransactionType || config.transactionType()),
         metadata: { sfccOrderNo: order.orderNo, sfccOrderToken: order.orderToken },
     };
 

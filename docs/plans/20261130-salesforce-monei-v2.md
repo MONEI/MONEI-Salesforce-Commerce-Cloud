@@ -224,8 +224,8 @@ Trello: https://trello.com/c/uvRyE6oj
 
    It never calls `placeOrder`.
 3. **`Authorize` (`checkout.authorize`):**
-   1. In its own transaction, before any MONEI call, write `order.custom.moneiOrderId` (the `orderId` to send), `moneiMode`, `moneiFraudStatus` (from `request.custom`) and `moneiPostAuth` = `pending`. So a callback that races the PlaceOrder request already sees a `flag`, and `sync` never places the order until the prepend records `approved` (step 2.8) after `app.post.auth`. A hook that throws counts as a refusal (step 2.6).
-   2. Build the request (`payload`), with `metadata` `{sfccOrderNo, sfccOrderToken}` and an `expireAt`.
+   1. Build the request (`payload`), with `metadata` `{sfccOrderNo, sfccOrderToken}` and an `expireAt`.
+   2. In its own transaction, before any MONEI call, write `order.custom.moneiOrderId` (the `orderId` to send), `moneiMode`, `moneiTransactionType`, `moneiFraudStatus` (from `request.custom`) and `moneiPostAuth` = `pending`. A callback that races the PlaceOrder request already sees a `flag`, and `sync` waits for the prepend to record `approved` (step 2.8) after `app.post.auth` before it places the order. A hook that throws counts as a refusal (step 2.6).
    3. Call `POST /payments`. Then:
       - **An id comes back with a status other than FAILED:** bind it (`paymentTransaction.transactionID`, and `moneiStatus` = the create status) and return `{error:false}`. The write re-reads the order first: when a callback already bound the same id, it keeps that binding and its newer `moneiStatus`; when another id is already bound (an earlier payment of this `orderId`), it keeps the existing binding, adds an order note with the new id, logs at critical level, and returns `{error:false}`. A commit conflict is re-read once and the same rules applied.
       - **The create answers FAILED (with or without an id; an id is kept in an order note), a 4xx, or the request cannot be sent** (currency without 2 decimals, invalid `orderId`, amount 0): return `{error:true}` and log the reason. Base `handlePayments` fails the order and reopens the basket. The prepend answers the payment-stage error.
@@ -239,7 +239,7 @@ Trello: https://trello.com/c/uvRyE6oj
       - no `nextAction`: 302 to `Monei-Return`.
    3. Components:
       - `CardInput` plus a cardholder name field, then `confirmPayment({paymentId, paymentToken, paymentMethod:{card:{cardholderName}}})`;
-      - `Bizum`, `PayPal` (with `transactionType: "AUTH"` when AUTH) and `PaymentRequest`, each with `paymentId`;
+      - `Bizum`, `PayPal` (with the transaction type stored at create, since the MONEI payment response omits it) and `PaymentRequest`, each with `paymentId`;
       - no element id `monei-paypal`.
    4. Component validation errors stay on the page. After `confirmPayment` resolves or rejects, go to `Monei-Return`.
 5. **`Monei-Return`.** `completeUrl` = `failUrl` = `cancelUrl` = `Monei-Return?orderID=<no>`; no token appears in any URL. It runs in the buyer's session.
@@ -381,7 +381,7 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
     - `moneiTestAccountId`, `moneiLiveAccountId` (string);
     - `moneiTestApiKey`, `moneiLiveApiKey`, `moneiTestSigningSecret`, `moneiLiveSigningSecret` (password);
     - `moneiTransactionType` (enum `SALE`/`AUTH`), `moneiOnsiteMethods` (set-of-string), `moneiOrderIdPrefix` (string).
-  - **Order:** `moneiOrderId`, `moneiMode`, `moneiStatus`, `moneiFraudStatus`, `moneiPostAuth`, `moneiPlaceError` (strings), `moneiEmailClaimed` (boolean).
+  - **Order:** `moneiOrderId`, `moneiMode`, `moneiStatus`, `moneiTransactionType`, `moneiFraudStatus`, `moneiPostAuth`, `moneiPlaceError` (strings), `moneiEmailClaimed` (boolean).
   - **OrderPaymentInstrument** (basket instruments too): `moneiSaveCard` (boolean), `moneiSavedCardUUID` (string).
   - **CustomerPaymentInstrument:** `moneiMode`, `moneiAccountId` (strings). The token and card data use the system fields.
 - `meta/custom-objecttype-definitions.xml`:
@@ -775,15 +775,15 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
 ### Task 9: Onsite pay page, payment options and summary templates
 
 **Files:**
-- Modify: `cartridges/int_monei_sfra/cartridge/controllers/Monei.js` (`Pay`), `test/harness/server.ts` (`/return` calls `checkout.returnOutcome`; `/_test/order/create`)
+- Modify: `cartridges/int_monei_sfra/cartridge/controllers/Monei.js` (`Pay`), `test/harness/server.ts` (`/return` calls `checkout.returnOutcome` and `/_test/order/create` authorizes orders), and the `Order` metadata, `payload` and `checkout` to persist the transaction type.
 - Create:
   - `cartridges/int_monei_sfra/cartridge/templates/default/monei/pay.isml`
   - `cartridges/int_monei_sfra/cartridge/templates/default/checkout/billing/paymentOptions/{paymentOptionsTabs,paymentOptionsContent,paymentOptionsSummary}.isml`: base branches plus MONEI branches (method tabs, `moneiSavedCards` when present, the save checkbox for registered card buyers, the `moneiError` alert). No amount and no token.
-  - `cartridges/int_monei_sfra/cartridge/client/default/js/moneiPay.js`, `cartridges/int_monei_sfra/cartridge/client/default/scss/monei.scss`
-  - tests: `test/unit/int_monei_sfra/pay.test.ts`, `test/unit/int_monei_sfra/payContract.test.ts`, `e2e/fixtures/onsite.ts`, `e2e/specs/onsite.spec.ts`
+  - `cartridges/int_monei_sfra/cartridge/client/default/js/moneiPay.js`, `cartridges/int_monei_sfra/cartridge/client/default/js/moneiCheckout.js` (initial tab and AJAX summary), and `cartridges/int_monei_sfra/cartridge/client/default/scss/monei.scss`.
+  - tests: `test/unit/int_monei_sfra/pay.test.ts`, `test/unit/int_monei_sfra/payContract.test.ts`, `e2e/fixtures/onsite.ts`, `e2e/specs/onsite.spec.ts`, and `e2e/utils/paypal.ts`.
 
-- [ ] `Monei-Pay` as in Flow step 4. `pay.isml` puts `paymentId`, the method, the language, `transactionType` and the return URL in `data-monei-*` attributes, and loads `https://js.monei.com/v3/monei.js`. `moneiPay.js` reads only those attributes.
-- [ ] Unit tests:
+- [x] `Monei-Pay` as in Flow step 4. `pay.isml` puts `paymentId`, the method, the language, `transactionType` and the return URL in `data-monei-*` attributes, and loads `https://js.monei.com/v3/monei.js`. `moneiPay.js` reads only those attributes.
+- [x] Unit tests:
   - `Monei-Pay` access: a posted token that differs from the stored one, or an order not in the session, gives 404 and no MONEI call.
   - `Monei-Pay` routing:
     - onsite card + `CONFIRM`: renders `pay.isml`;
@@ -791,16 +791,17 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
     - `CHALLENGE`: 302 to its `redirectUrl`;
     - no `nextAction`: 302 to `Monei-Return`;
     - unbound: the pending page.
+    - PayPal AUTH: stays AUTH on the pay page if the site switches to SALE after authorize.
   - `payContract.test.ts`: the `data-monei-*` names in `pay.isml` equal the ones `moneiPay.js` reads, and the PayPal mount has no element id `monei-paypal`.
   - Bugs caught: the pay page opened for someone else's order; onsite buyers sent to the hosted page, or the reverse; a second confirm on an abandoned 3DS; a saved card paid at create stuck on the pay page; template and script drift breaking every onsite payment; the PayPal SDK clobbered.
-- [ ] Harness specs. `e2e/fixtures/onsite.ts` renders `pay.isml`'s data contract for a payment created through `checkout.authorize` on an in-memory order.
+- [x] Harness specs. `e2e/fixtures/onsite.ts` renders `pay.isml`'s data contract for a payment created through `checkout.authorize` on an in-memory order.
   - onsite card with 3DS: MONEI SUCCEEDED, with the cardholder name sent;
   - onsite declined card (the challenge card with a failed 3DS): `/return` gives `failed`;
   - a card-number typo shows the component error and stays on the page;
   - onsite Bizum: SUCCEEDED;
   - onsite PayPal: SUCCEEDED (1 retry on CI);
   - wallet: the payment request component mounts with no page error. No automation can approve a wallet sheet.
-- [ ] `pnpm test` and `pnpm e2e` pass.
+- [x] `pnpm test` and `pnpm e2e` pass.
 
 ### Task 10: Callback endpoint and reconcile job
 

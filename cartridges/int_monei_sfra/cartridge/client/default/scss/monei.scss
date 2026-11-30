@@ -1,0 +1,12 @@
+.monei-pay {
+    max-width: 34rem;
+
+    .monei-card-input {
+        border: 1px solid #767676;
+        border-radius: 0.25rem;
+    }
+
+    .monei-card-input-focus {
+        outline: 2px solid currentColor;
+    }
+}

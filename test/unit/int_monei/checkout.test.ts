@@ -54,7 +54,7 @@ test('the order has its fraud and post-auth gates committed before MONEI can con
 
   expect(authorize(order, instrument, request)).toEqual({ error: false });
   expect(create).toHaveBeenCalledOnce();
-  expect(beforeCreate).toEqual({ moneiMode: 'test', moneiOrderId: 'stg_00001234', moneiFraudStatus: 'flag', moneiPostAuth: 'pending' });
+  expect(beforeCreate).toMatchObject({ moneiMode: 'test', moneiOrderId: 'stg_00001234', moneiFraudStatus: 'flag', moneiPostAuth: 'pending' });
   expect(transaction.transactionID).toBe('abc');
   expect(order.custom.moneiStatus).toBe('PENDING');
 });

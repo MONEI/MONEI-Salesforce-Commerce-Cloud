@@ -1,0 +1,11 @@
+<isset name="moneiPayload" value="${require('*/cartridge/scripts/monei/payload')}" scope="page" />
+<isset name="moneiPaymentMgr" value="${require('dw/order/PaymentMgr')}" scope="page" />
+<div class="payment-details">
+    <isloop items="${pdict.order.billing.payment.selectedPaymentInstruments}" var="payment">
+        <isif condition="${payment.paymentMethod === 'CREDIT_CARD'}">
+            <isinclude template="checkout/billing/paymentOptions/creditCardSummary" />
+        <iselseif condition="${moneiPayload.isMoneiMethod(payment.paymentMethod)}" />
+            <span><isprint value="${moneiPaymentMgr.getPaymentMethod(payment.paymentMethod).name}" encoding="htmlcontent" /></span>
+        </isif>
+    </isloop>
+</div>
