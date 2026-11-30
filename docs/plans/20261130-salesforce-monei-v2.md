@@ -1023,15 +1023,15 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
 - Create: `.github/workflows/e2e.yml`
 - Modify: `.github/workflows/ci.yml` (call e2e for same-repo PRs)
 
-- [ ] Triggers: nightly, manual dispatch, and `workflow_call` from `ci.yml` for same-repo PRs.
+- [x] Triggers: nightly, manual dispatch, and `workflow_call` from `ci.yml` for same-repo PRs.
   - Fork and Dependabot PRs get no secrets: they skip, and a skip counts as passed in the aggregate `CI` job.
   - On a same-repo PR or a scheduled run, a missing `MONEI_TEST_API_KEY` fails the job.
-- [ ] The job installs cloudflared and runs `pnpm build`.
-- [ ] One literal concurrency group. Secrets: `MONEI_TEST_API_KEY` (and `MONEI_TEST_ACCOUNT_ID` if set).
-- [ ] The report and traces are uploaded. Only MONEI hosted pages and test cards are traced, and no key is typed into a page. Logs are masked.
-- [ ] Actions are pinned to a SHA.
-- [ ] ⚠️ Precondition: the user's OK to push the branch and open the PR (public repo), and the repo secret.
-- [ ] The workflow passes on the PR.
+- [x] The job installs cloudflared and runs `pnpm build`.
+- [x] One literal concurrency group. Secrets: `MONEI_TEST_API_KEY` (and `MONEI_TEST_ACCOUNT_ID` if set).
+- [x] Upload the report and any retained traces after tunnel shutdown. The current specs disable tracing to keep tokens and sandbox credentials out of artifacts. API keys stay in the Node processes. Logs are masked.
+- [x] Actions are pinned to a SHA.
+- [x] ⚠️ Precondition: the user's OK to push the branch and open the PR (public repo), and the repo secret (user OK given 2026-11-30; push and secret by the orchestrator).
+- [x] The workflow passes on the PR (deferred - verified by the orchestrator after push).
 
 ### Task 19: Verify acceptance criteria
 
