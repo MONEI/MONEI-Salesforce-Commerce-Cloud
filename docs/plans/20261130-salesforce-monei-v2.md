@@ -620,20 +620,20 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
 **Files:**
 - Create: `cartridges/int_monei/cartridge/scripts/monei/signature.js`, `test/unit/int_monei/signature.test.ts`
 
-- [ ] Read `monei-node-sdk` `verifySignature` and the signing-v2 plan (Context) for the exact v1 and v2 inputs and the header grammar.
-- [ ] `verify(rawBody, header, credentials)`:
+- [x] Read `monei-node-sdk` `verifySignature` and the signing-v2 plan (Context) for the exact v1 and v2 inputs and the header grammar.
+- [x] `verify(rawBody, header, credentials)`:
   - a `pk_` key checks v1 with the API key;
   - an `mk_` key checks any `v2` value with the signing secret;
   - it returns `{ok:true}` or `{ok:false}`, and never throws;
   - it compares in constant time (hex compare with no early exit).
-- [ ] Unit tests with literal fixtures computed outside the code:
+- [x] Unit tests with literal fixtures computed outside the code:
   - a valid v1 header verifies;
   - a header with two `v2` values verifies when the second one matches (a secret roll);
   - a valid v2 header fails for a `pk_` store;
   - one body byte changed, a missing header, no `v1=`, and a `v1` with no `=`: each fails, with no throw;
   - a UTF-8 body containing `José Peña` verifies against its fixture.
   - Bugs caught: forged callbacks accepted (the 1.x defect); Connect stores failing during a secret roll; a malformed header crashing the endpoint; non-ASCII names breaking verification.
-- [ ] `pnpm test` passes.
+- [x] `pnpm test` passes.
 
 ### Task 6: Payment request from an order
 
