@@ -79,15 +79,15 @@ function save() {
     const active = credentials.find(({ id }) => id === mode);
     if (!active.key && !active.storedKey) return refuse(400, 'settings.keyRequired');
 
-    for (const entry of credentials) {
-        const key = entry.key || (entry === active && !entry.accountId && entry.storedKey);
+    for (let entry of credentials) {
+        let key = entry.key || (entry === active && !entry.accountId && entry.storedKey);
         if (!key) continue;
 
-        const result = api.allowedPaymentMethods(key);
+        let result = api.allowedPaymentMethods(key);
         if (result.status === 401 || result.status === 403) return refuse(400, 'settings.keyRejected');
         if (!result.ok && result.status !== 400) return refuse(503, 'settings.unreachable');
 
-        const accountId = result.body && result.body.accountId;
+        let accountId = result.body && result.body.accountId;
         if (typeof accountId !== 'string' || !accountId.trim() || result.body.livemode !== (entry.id === 'live')) {
             return refuse(400, 'settings.accountUnverified');
         }

@@ -52,7 +52,7 @@ function operate(order, action, amount, operator, decide) {
     for (let attempt = 0; attempt < 2; attempt++) {
         try {
             Transaction.wrap(() => {
-                const current = OrderMgr.getOrder(order.orderNo, order.orderToken);
+                let current = OrderMgr.getOrder(order.orderNo, order.orderToken);
                 current.addNote('MONEI', `MONEI ${action} by ${actor}: ${amountMinor} ${payment.currency} minor units, ${payment.status}`);
             });
             break;

@@ -14,10 +14,10 @@ function execute() {
         const rows = CustomObjectMgr.getAllCustomObjects('MoneiCustomer');
         try {
             while (rows.hasNext()) {
-                const { customerNo, moneiCustomerId, accountId, mode } = rows.next().custom;
+                let { customerNo, moneiCustomerId, accountId, mode } = rows.next().custom;
                 if (missing.has(customerNo)) continue;
                 try {
-                    const buyer = CustomerMgr.getCustomerByCustomerNumber(customerNo);
+                    let buyer = CustomerMgr.getCustomerByCustomerNumber(customerNo);
                     if (!buyer || !buyer.profile) missing.add(customerNo);
                 } catch (error) {
                     log.error('[MONEI Customers] Could not check the profile for customer {0} (account {1}, mode {2})', moneiCustomerId, accountId, mode);

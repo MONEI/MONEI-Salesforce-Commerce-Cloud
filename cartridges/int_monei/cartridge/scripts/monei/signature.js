@@ -31,12 +31,12 @@ function verify(rawBody, header, credentials) {
         let timestamp;
         let v1;
         const v2 = [];
-        for (const element of header.split(',')) {
-            const separator = element.indexOf('=');
+        for (let element of header.split(',')) {
+            let separator = element.indexOf('=');
             if (separator === -1) return { ok: false };
 
-            const name = element.slice(0, separator);
-            const value = element.slice(separator + 1);
+            let name = element.slice(0, separator);
+            let value = element.slice(separator + 1);
             if (name === 't') timestamp = value;
             else if (name === 'v1') v1 = value;
             else if (name === 'v2') v2.push(value);

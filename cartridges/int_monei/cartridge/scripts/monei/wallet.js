@@ -27,9 +27,9 @@ function saveFromPayment(order, payment) {
             try {
                 Transaction.wrap(() => {
                     if (!instrument.custom.moneiSaveCard) return;
-                    const wallet = buyer.profile.wallet;
+                    let wallet = buyer.profile.wallet;
                     if (!wallet.getPaymentInstruments().toArray().some((entry) => entry.creditCardToken === token)) {
-                        const entry = wallet.createPaymentInstrument('MONEI_CARD');
+                        let entry = wallet.createPaymentInstrument('MONEI_CARD');
                         entry.setCreditCardType(card.brand);
                         entry.setCreditCardNumber(`************${card.last4}`);
                         entry.setCreditCardExpirationMonth(expiry.getUTCMonth() + 1);

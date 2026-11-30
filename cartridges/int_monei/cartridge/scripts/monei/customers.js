@@ -152,10 +152,10 @@ function deleteCustomer(customerNo) {
         const rows = CustomObjectMgr.queryCustomObjects(type, 'custom.customerNo = {0}', null, customerNo);
         try {
             while (rows.hasNext()) {
-                const mapping = rows.next().custom;
-                const { moneiCustomerId, accountId, mode } = mapping;
+                let mapping = rows.next().custom;
+                let { moneiCustomerId, accountId, mode } = mapping;
                 try {
-                    const credentials = config.credentials(mode);
+                    let credentials = config.credentials(mode);
                     if (!credentials || credentials.accountId !== accountId) {
                         log.error('[MONEI Customers] No key to delete customer {0} (account {1}, mode {2})', moneiCustomerId, accountId, mode);
                         continue;

@@ -39,6 +39,10 @@ export default [
       'es-x/no-promise': 'error',
       'es-x/no-rest-parameters': 'error',
       'es-x/no-spread-elements': 'error',
+      'no-restricted-syntax': ['error', {
+        selector: ':matches(ForStatement, ForInStatement, ForOfStatement, WhileStatement, DoWhileStatement) VariableDeclaration[kind="const"]',
+        message: 'Use let in loops: Rhino can bind const once per function, so later iterations keep the first value.',
+      }],
       // The 22.7 release adds these features to the Rhino runtime.
       'es-x/no-bigint': 'off',
       'es-x/no-exponential-operators': 'off',
