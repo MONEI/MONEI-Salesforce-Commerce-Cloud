@@ -14,6 +14,10 @@ const paymentMethods = {
     MONEI_MULTIBANCO: ['multibanco'],
 };
 
+function isMoneiMethod(method) {
+    return Object.prototype.hasOwnProperty.call(paymentMethods, method);
+}
+
 function unsendablePayment(reason) {
     const error = new Error(reason);
     error.name = 'UnsendablePayment';
@@ -49,16 +53,26 @@ function addressDetails(address, email) {
     });
 }
 
-function savedCardToken(buyer, uuid) {
-    const mode = config.mode();
+function savedCardToken(buyer, uuid, mode = config.mode()) {
+    if (!uuid || !buyer || !buyer.registered || !buyer.authenticated || !buyer.profile) return undefined;
     const credentials = config.credentials(mode);
-    if (!buyer.profile || !credentials || !credentials.accountId) return undefined;
+    if (!credentials || !credentials.accountId) return undefined;
 
     const card = buyer.profile.wallet.getPaymentInstruments('MONEI_CARD').toArray().find((entry) => (
         entry.UUID === uuid && entry.creditCardToken && entry.custom.moneiMode === mode
         && entry.custom.moneiAccountId === credentials.accountId
     ));
     return card && card.creditCardToken;
+}
+
+function orderIdFor(order) {
+    const stored = order.custom.moneiOrderId;
+    const prefix = config.orderIdPrefix();
+    const orderId = stored || prefix + order.orderNo;
+    if ((!stored && !/^[A-Za-z0-9_-]{0,20}$/.test(prefix)) || !/^[A-Za-z0-9_@./#&+-]{1,40}$/.test(orderId)) {
+        throw unsendablePayment('Invalid orderId');
+    }
+    return orderId;
 }
 
 function build(order, request) {
@@ -71,15 +85,7 @@ function build(order, request) {
     const amount = Math.round(order.totalGrossPrice.value * 100);
     if (!Number.isSafeInteger(amount) || amount <= 0) throw unsendablePayment('Amount must be a positive minor-unit integer');
 
-    const prefix = config.orderIdPrefix();
-    const orderId = prefix + order.orderNo;
-    if (!/^[A-Za-z0-9_-]{0,20}$/.test(prefix) || !/^[A-Za-z0-9_@./#&+-]{1,40}$/.test(orderId)) {
-        throw unsendablePayment('Invalid orderId');
-    }
-
-    const instrument = order.getPaymentInstruments().toArray().find((entry) => (
-        Object.prototype.hasOwnProperty.call(paymentMethods, entry.paymentMethod)
-    ));
+    const instrument = order.getPaymentInstruments().toArray().find((entry) => isMoneiMethod(entry.paymentMethod));
     if (!instrument) throw unsendablePayment('Order has no MONEI payment instrument');
 
     const method = instrument.paymentMethod;
@@ -88,7 +94,7 @@ function build(order, request) {
     const payload = {
         amount,
         currency: currencyCode,
-        orderId,
+        orderId: orderIdFor(order),
         description: `${Site.current.name} - #${order.orderNo}`,
         completeUrl: returnUrl,
         failUrl: returnUrl,
@@ -124,7 +130,7 @@ function build(order, request) {
     if (method === 'MONEI_CARD' && buyer && buyer.registered && buyer.authenticated) {
         const uuid = instrument.custom.moneiSavedCardUUID;
         if (uuid) {
-            const token = savedCardToken(buyer, uuid);
+            const token = savedCardToken(buyer, uuid, order.custom.moneiMode || config.mode());
             if (token) payload.paymentToken = token;
         } else if (instrument.custom.moneiSaveCard) {
             payload.generatePaymentToken = true;
@@ -134,4 +140,4 @@ function build(order, request) {
     return payload;
 }
 
-module.exports = { build };
+module.exports = { build, isMoneiMethod, orderIdFor, savedCardToken };

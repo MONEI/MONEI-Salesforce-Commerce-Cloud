@@ -715,13 +715,13 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
   - tests: `test/unit/int_monei/checkout.test.ts`, `test/unit/int_monei_sfra/placeOrder.test.ts`, `test/unit/int_monei_sfra/return.test.ts`, `test/unit/int_monei_sfra/handle.test.ts`
 - Modify: `cartridges/int_monei_sfra/package.json` (`"hooks": "./hooks.json"`)
 
-- [ ] Implement, following Flow steps 1-3 and 5:
+- [x] Implement, following Flow steps 1-3 and 5:
   - `processForm` / `savePaymentInformation`, and `Handle`;
   - `checkout.authorize` (`Authorize` delegates to it);
   - the PlaceOrder prepend;
   - `checkout.returnOutcome`, `Monei-Return`, and the `Checkout-Begin` append;
   - `moneiOrderPlaced`: `request.setLocale(order.customerLocaleID)`, then `COHelpers.sendConfirmationEmail(order, order.customerLocaleID)`.
-- [ ] Unit tests:
+- [x] Unit tests:
   - `checkout.authorize`:
     - a create answer with id `abc` binds `transactionID` `abc`, with `moneiMode`, `moneiOrderId`, `moneiFraudStatus` (`flag` from `request.custom`) and `moneiPostAuth` `pending` committed before the call;
     - an existing binding `xyz` and a create answer `abc`: `xyz` kept, note and critical log;
@@ -770,7 +770,7 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
     - a decline message is never shown, or shown forever;
     - a token is generated for a non-card method;
     - a foreign wallet entry is paid.
-- [ ] `pnpm test` passes.
+- [x] `pnpm test` passes.
 
 ### Task 9: Onsite pay page, payment options and summary templates
 

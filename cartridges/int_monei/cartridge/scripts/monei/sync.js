@@ -10,6 +10,7 @@ const Currency = require('dw/util/Currency');
 const api = require('./api');
 const config = require('./config');
 const log = require('./log');
+const { isMoneiMethod } = require('./payload');
 
 const placedHook = 'app.monei.order.placed';
 const unpaidFinalStatuses = new Set(['FAILED', 'CANCELED', 'EXPIRED']);
@@ -76,7 +77,7 @@ function isStaleStatus(previous, next) {
 
 function sync(order, opts = {}) {
     const result = { basketReopened: false, postAuthPending: false };
-    const instrument = order.getPaymentInstruments().toArray().find((entry) => entry.paymentMethod.startsWith('MONEI_'));
+    const instrument = order.getPaymentInstruments().toArray().find((entry) => isMoneiMethod(entry.paymentMethod));
     if (!instrument) return result;
 
     const transaction = instrument.paymentTransaction;
@@ -183,4 +184,4 @@ function sync(order, opts = {}) {
     return result;
 }
 
-module.exports = { sync };
+module.exports = { sync, fetchPayment, matchesOrder };

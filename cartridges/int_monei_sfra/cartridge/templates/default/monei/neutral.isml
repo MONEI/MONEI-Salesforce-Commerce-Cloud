@@ -1,0 +1,5 @@
+<isdecorate template="common/layout/page">
+    <main class="container my-4">
+        <h1>${Resource.msg('payment.neutral.title', 'monei', null)}</h1>
+    </main>
+</isdecorate>

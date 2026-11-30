@@ -1,4 +1,5 @@
 {
   "name": "int_monei_sfra",
-  "type": "commonjs"
+  "type": "commonjs",
+  "hooks": "./hooks.json"
 }

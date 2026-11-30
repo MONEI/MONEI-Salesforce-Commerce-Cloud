@@ -1,0 +1,6 @@
+<isdecorate template="common/layout/page">
+    <main class="container my-4">
+        <h1>${Resource.msg('error.payment.failed', 'monei', null)}</h1>
+        <p>${Resource.msg('payment.failed.cart', 'monei', null)}</p>
+    </main>
+</isdecorate>
