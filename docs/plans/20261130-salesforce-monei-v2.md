@@ -1000,14 +1000,14 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
   - `integrationOffer.ts`, `integrationToken.ts`, tests, and the `@monei/common` bump.
 - `account-service`, `appsync-service`, the cognito-service route fixture, dashboards `platformNames`: as the Sylius client needed (Sylius Connect plan, task 6).
 
-- [ ] ⚠️ Precondition: the user's OK to branch and push in these repos. Without it, stop with a ⚠️ note. The cartridge ships with `CONNECT_ENABLED` false.
-- [ ] The `salesforce` form: `{path: '/MoneiConnect-Callback', search: /^$/, prefix: /^\/on\/demandware\.store\/Sites-Site\/default$/}`.
-- [ ] Broker tests:
+- [x] ⚠️ Precondition: the user's OK to branch and push in these repos. Without it, stop with a ⚠️ note. The cartridge ships with `CONNECT_ENABLED` false. (OK given 2026-11-30: draft PRs https://github.com/MONEI/common/pull/2763, https://github.com/MONEI/authorization-service/pull/157, https://github.com/MONEI/account-service/pull/1443, https://github.com/MONEI/appsync-service/pull/1048, https://github.com/MONEI/cognito-service/pull/364, https://github.com/MONEI/dashboards/pull/1405)
+- [x] The `salesforce` form: `{path: '/MoneiConnect-Callback', search: /^$/, prefix: /^\/on\/demandware\.store\/Sites-Site\/default$/}`.
+- [x] Broker tests (https://github.com/MONEI/authorization-service/pull/157):
   - accepted: `https://zzrf-001.dx.commercecloud.salesforce.com/on/demandware.store/Sites-Site/default/MoneiConnect-Callback`;
   - refused as `callbackPrefix`: the same path with `Sites-RefArch-Site/en_US`;
   - still refused: a Sylius URI with 3 prefix segments (`callbackDepth`), and one with a dotted segment (`callbackDot`).
   - Bugs caught: SFCC stores cannot connect; the new rule loosens other clients.
-- [ ] Each repo's suite passes. PRs open only with the user's OK.
+- [ ] Each repo's suite passes. PRs open only with the user's OK. (⚠️ pending: common and dashboards CI pass; authorization-, account-, appsync- and cognito-service CI waits for the `@monei/common` release, which needs the user's OK)
 
 ### Task 17: Customers contract v9 draft
 
