@@ -42,4 +42,4 @@ function orderIdPrefix() {
     return Site.current.getCustomPreferenceValue('moneiOrderIdPrefix') || '';
 }
 
-module.exports = { mode, credentials, isConnectKey, transactionType, isOnsite, orderIdPrefix, CONNECT_ENABLED: false };
+module.exports = { mode, credentials, isConnectKey, transactionType, isOnsite, onsiteMethods, orderIdPrefix, CONNECT_ENABLED: false };

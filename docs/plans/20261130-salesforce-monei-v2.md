@@ -946,8 +946,8 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
 - Modify: `cartridges/bm_monei/cartridge/bm_extensions.xml` (Settings action)
 - Create: `test/unit/bm_monei/settings.test.ts`, `test/unit/int_monei_sfra/redirectUrl.test.ts`
 
-- [ ] Implement the settings page, key probe and domain registration as in Technical Details > Credentials. The `RedirectURL-Start` prepend answers 200 with the file body for the origin `/.well-known/apple-developer-merchantid-domain-association`, and calls `next()` otherwise.
-- [ ] Unit tests:
+- [x] Implement the settings page, key probe and domain registration as in Technical Details > Credentials. The `RedirectURL-Start` prepend answers 200 with the file body for the origin `/.well-known/apple-developer-merchantid-domain-association`, and calls `next()` otherwise.
+- [x] Unit tests:
   - a save POST without a CSRF token stores nothing and sends no probe;
   - a `pk_live_` key saved for test mode is refused;
   - a probe answering 401, or a probe timeout, saves nothing;
@@ -955,7 +955,7 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
   - saving with the wallet enabled registers `httpsHostName`, and a MONEI 4xx there still saves, with a warning;
   - the domain route answers 200 with the file and no redirect, and any other origin calls `next()`.
   - Bugs caught: an attacker's key saved cross-site; a live key used in test mode; an unverified key saved during an outage; Apple Pay never verifiable; a broken storefront redirect handler.
-- [ ] `pnpm test` passes.
+- [x] `pnpm test` passes.
 
 ### Task 15: Connect with MONEI (cartridge side)
 

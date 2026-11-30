@@ -17,4 +17,15 @@
             <pipeline name="MoneiOrders-Refund"/>
         </sub-pipelines>
     </menuaction>
+    <menuaction id="moneiSettings" menupath="monei" position="20" site="true">
+        <name xml:lang="x-default">Settings</name>
+        <name xml:lang="es">Configuración</name>
+        <description xml:lang="x-default">Configure MONEI credentials and payment settings.</description>
+        <description xml:lang="es">Configura las credenciales y las opciones de pago de MONEI.</description>
+        <exec pipeline="MoneiSettings" node="Start"/>
+        <sub-pipelines>
+            <pipeline name="MoneiSettings-Start"/>
+            <pipeline name="MoneiSettings-Save"/>
+        </sub-pipelines>
+    </menuaction>
 </extensions>

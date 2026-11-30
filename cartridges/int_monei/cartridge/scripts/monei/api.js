@@ -14,7 +14,7 @@ function parseJsonOrNull(text) {
     }
 }
 
-function call(key, method, route, segments = [], body) {
+function call(key, method, route, segments = [], body, parse = JSON.parse) {
     const requestLog = `${method} ${route} - -`;
     let responseLog = requestLog;
 
@@ -32,7 +32,7 @@ function call(key, method, route, segments = [], body) {
                 return body === undefined ? null : JSON.stringify(body);
             },
             parseResponse(svc, client) {
-                return client.text ? JSON.parse(client.text) : null;
+                return client.text ? parse(client.text) : null;
             },
             getRequestLogMessage() {
                 return requestLog;
@@ -70,7 +70,7 @@ module.exports = {
     capturePayment: (key, id) => call(key, 'POST', '/payments/{id}/capture', [id], {}),
     cancelPayment: (key, id) => call(key, 'POST', '/payments/{id}/cancel', [id], {}),
     refundPayment: (key, id, amount) => call(key, 'POST', '/payments/{id}/refund', [id], { amount }),
-    allowedPaymentMethods: (key) => call(key, 'GET', '/allowed-payment-methods'),
+    allowedPaymentMethods: (key) => call(key, 'GET', '/allowed-payment-methods', [], undefined, parseJsonOrNull),
     registerApplePayDomain: (key, domainName) => call(key, 'POST', '/apple-pay/domains', [], { domainName }),
     createCustomer: (key, body) => call(key, 'POST', '/customers', [], body),
     getCustomer: (key, id) => call(key, 'GET', '/customers/{id}', [id]),
