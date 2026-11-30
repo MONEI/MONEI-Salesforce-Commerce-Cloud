@@ -26,6 +26,9 @@
         <sub-pipelines>
             <pipeline name="MoneiSettings-Start"/>
             <pipeline name="MoneiSettings-Save"/>
+            <pipeline name="MoneiConnect-Start"/>
+            <pipeline name="MoneiConnect-Callback"/>
+            <pipeline name="MoneiConnect-Disconnect"/>
         </sub-pipelines>
     </menuaction>
 </extensions>

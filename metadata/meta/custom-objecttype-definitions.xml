@@ -34,6 +34,9 @@
             <attribute-definition attribute-id="verifier">
                 <type>password</type>
             </attribute-definition>
+            <attribute-definition attribute-id="redirectUri">
+                <type>string</type>
+            </attribute-definition>
         </attribute-definitions>
     </custom-type>
 </metadata>

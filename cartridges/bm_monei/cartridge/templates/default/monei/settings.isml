@@ -12,6 +12,19 @@
         <p role="alert">${Resource.msg('settings.applePayWarning', 'monei_bm', null)}</p>
     </isif>
 
+    <isif condition="${pdict.connectEnabled}">
+        <form method="post" action="${URLUtils.url('MoneiConnect-Start')}">
+            <input type="hidden" name="${pdict.csrfName}" value="<isprint value="${pdict.csrfToken}" encoding="htmldoublequote"/>"/>
+            <button type="submit" class="button">${Resource.msg('connect.title', 'monei_bm', null)}</button>
+        </form>
+        <isif condition="${pdict.hasConnection}">
+            <form method="post" action="${URLUtils.url('MoneiConnect-Disconnect')}">
+                <input type="hidden" name="${pdict.csrfName}" value="<isprint value="${pdict.csrfToken}" encoding="htmldoublequote"/>"/>
+                <button type="submit" class="button">${Resource.msg('connect.disconnect', 'monei_bm', null)}</button>
+            </form>
+        </isif>
+    </isif>
+
     <form method="post" action="${URLUtils.url('MoneiSettings-Save')}">
         <input type="hidden" name="${pdict.csrfName}" value="<isprint value="${pdict.csrfToken}" encoding="htmldoublequote"/>"/>
 
@@ -28,6 +41,9 @@
         <isloop items="${pdict.modes}" var="mode">
             <fieldset>
                 <legend>${Resource.msg('settings.mode.' + mode.id, 'monei_bm', null)}</legend>
+                <isif condition="${mode.connected}">
+                    <p>${Resource.msg('connect.connected', 'monei_bm', null)}</p>
+                </isif>
                 <p>
                     <label for="monei-${mode.id}-account">${Resource.msg('settings.accountId', 'monei_bm', null)}</label>
                     <input id="monei-${mode.id}-account" name="${mode.id}AccountId" type="text"

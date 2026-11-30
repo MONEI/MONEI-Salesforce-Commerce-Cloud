@@ -159,7 +159,26 @@ test('rendering the settings page keeps stored API keys out of the view data', (
   withRequest(context, () => controller.Start());
 
   expect(render).toHaveBeenCalledExactlyOnceWith('monei/settings', expect.objectContaining({
-    modes: [{ id: 'test', accountId: 'old-test-account' }, { id: 'live', accountId: 'live-account' }],
+    modes: [
+      { id: 'test', accountId: 'old-test-account', connected: false },
+      { id: 'live', accountId: 'live-account', connected: false },
+    ],
   }));
   expect(JSON.stringify(render.mock.calls[0][1])).not.toMatch(/pk_(test|live)_fixture|fixture_signing_secret/);
+});
+
+test('saving a form opened before Connect preserves the connected account ID when no replacement key is entered', () => {
+  const { site, save } = fixture({ testApiKey: '', testAccountId: 'stale-manual-account' });
+  site.setCustomPreferenceValue('moneiTestAccountId', 'connected-account');
+  site.setCustomPreferenceValue('moneiTestApiKey', 'mk_test_fixture_connected');
+  site.setCustomPreferenceValue('moneiTestSigningSecret', 'fixture_signing_secret');
+
+  save();
+
+  expect(site.preferences.custom).toMatchObject({
+    moneiTestAccountId: 'connected-account',
+    moneiTestApiKey: 'mk_test_fixture_connected',
+    moneiTestSigningSecret: 'fixture_signing_secret',
+    moneiTransactionType: 'AUTH',
+  });
 });

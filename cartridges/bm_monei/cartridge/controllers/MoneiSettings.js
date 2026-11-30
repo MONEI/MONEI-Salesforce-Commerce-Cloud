@@ -22,12 +22,16 @@ function parameter(name) {
 
 function render(notice = {}) {
     const site = Site.current;
+    const siteModes = modes.map(({ id, preference }) => ({
+        id,
+        accountId: site.getCustomPreferenceValue(preference + 'AccountId') || '',
+        connected: config.CONNECT_ENABLED && config.isConnectKey(site.getCustomPreferenceValue(preference + 'ApiKey')),
+    }));
     ISML.renderTemplate('monei/settings', Object.assign({
         mode: config.mode(),
-        modes: modes.map(({ id, preference }) => ({
-            id,
-            accountId: site.getCustomPreferenceValue(preference + 'AccountId') || '',
-        })),
+        modes: siteModes,
+        connectEnabled: config.CONNECT_ENABLED,
+        hasConnection: siteModes.some(({ connected }) => connected),
         transactionType: config.transactionType(),
         onsiteMethods: config.onsiteMethods.map((id) => ({ id, enabled: config.isOnsite(id) })),
         orderIdPrefix: config.orderIdPrefix(),
@@ -85,7 +89,9 @@ function save() {
             site.setCustomPreferenceValue('moneiOnsiteMethods', onsiteMethods);
             site.setCustomPreferenceValue('moneiOrderIdPrefix', orderIdPrefix);
             credentials.forEach(({ preference, accountId, key }) => {
-                site.setCustomPreferenceValue(preference + 'AccountId', accountId);
+                if (key || !config.isConnectKey(site.getCustomPreferenceValue(preference + 'ApiKey'))) {
+                    site.setCustomPreferenceValue(preference + 'AccountId', accountId);
+                }
                 if (key) {
                     site.setCustomPreferenceValue(preference + 'ApiKey', key);
                     site.setCustomPreferenceValue(preference + 'SigningSecret', null);

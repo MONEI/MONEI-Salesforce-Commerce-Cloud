@@ -386,7 +386,7 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
   - **CustomerPaymentInstrument:** `moneiMode`, `moneiAccountId` (strings). The token and card data use the system fields.
 - `meta/custom-objecttype-definitions.xml`:
   - `MoneiCustomer`, site scope: key `key` = `<customerNo>_<accountId>_<mode>`, plus `customerNo`, `accountId`, `mode`, `moneiCustomerId`.
-  - `MoneiConnectState`, site scope, `retention-days` 1: key `state`, plus `verifier` (password). Its age comes from the system `creationDate`.
+  - `MoneiConnectState`, site scope, `retention-days` 1: key `state`, plus `verifier` (password) and `redirectUri` (string). Its age comes from the system `creationDate`.
 - `jobs.xml` (`ExecuteScriptModule` steps, `<context site-id="RefArch">`): `MONEI-Reconcile` every 15 min and `MONEI-CustomerCleanup` daily. Task 10 creates the file and task 12 extends it.
 
 ### Payment request (`payload.build(order, request)`)
@@ -451,6 +451,7 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
   - Fields:
     - mode;
     - per mode: the account id and manual key entry (`pk_test_` / `pk_live_` only; the mode must match the key prefix);
+    - a connected mode keeps its broker-issued account id unless a manual key replaces that mode's credentials;
     - transaction type, onsite set, `orderId` prefix.
   - Every POST is checked with `CSRFProtection.validateRequest()`.
   - **Key probe on save:** `GET /allowed-payment-methods` with the new key.
@@ -461,7 +462,7 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
 - **Connect.** Shown only when `config.CONNECT_ENABLED` is true.
   - **Start** (POST, CSRF, BM role):
     1. Generate an S256 PKCE verifier of 64 characters (48 random bytes, base64url) and a `state` of 32 random bytes (base64url, 43 characters).
-    2. Store a `MoneiConnectState` row.
+    2. Store a `MoneiConnectState` row with the verifier and exact callback URL.
     3. 302 to `<monei.oauth URL>integrations/authorize?client_id=salesforce&redirect_uri=<BM callback>&state&code_challenge&code_challenge_method=S256`.
   - **Callback** (`MoneiConnect-Callback`, a BM route, so it requires the admin session):
     1. `state` must match `^[A-Za-z0-9_-]{43}$`.
@@ -961,11 +962,11 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
 
 **Files:**
 - Create: `cartridges/int_monei/cartridge/scripts/monei/connect.js`, `cartridges/bm_monei/cartridge/controllers/MoneiConnect.js`, `cartridges/bm_monei/cartridge/templates/default/monei/connectResult.isml`
-- Modify: `cartridges/bm_monei/cartridge/templates/default/monei/settings.isml` (buttons and status, gated by `config.CONNECT_ENABLED`), `cartridges/bm_monei/cartridge/bm_extensions.xml` (Connect pipeline nodes)
+- Modify: `MoneiSettings.js`, `settings.isml` and the BM bundles (gated controls and status), `bm_extensions.xml` (Connect pipeline nodes), `custom-objecttype-definitions.xml` (state redirect URI), and the `dw/svc` test doubles (OAuth authentication mode).
 - Create: `test/unit/int_monei/connect.test.ts`, `test/unit/bm_monei/connect.test.ts`
 
-- [ ] Implement start, callback, exchange, swap and disconnect exactly as in Technical Details > Credentials and Connect. `client_id` is `salesforce`.
-- [ ] Unit tests:
+- [x] Implement start, callback, exchange, swap and disconnect exactly as in Technical Details > Credentials and Connect. `client_id` is `salesforce`.
+- [x] Unit tests:
   - **PKCE and start:**
     - the S256 challenge of the verifier `dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk` is `E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM` (RFC 7636, appendix B);
     - the start redirect has `client_id=salesforce`, `code_challenge_method=S256` and the BM callback as `redirect_uri`.
@@ -988,7 +989,7 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
     - a broken or wrong-mode key replacing a working one;
     - a key with no secret making every callback fail;
     - Disconnect wiping manual keys.
-- [ ] `pnpm test` passes.
+- [x] `pnpm test` passes.
 
 ### Task 16: Broker client `salesforce` (authorization-service and dependents)
 

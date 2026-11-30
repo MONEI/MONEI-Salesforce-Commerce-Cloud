@@ -16,6 +16,7 @@ type Service = {
   setURL: (url: string) => void;
   getRequestMethod: () => string;
   setRequestMethod: (method: string) => void;
+  setAuthentication: (authentication: string) => void;
   addHeader: (name: string, value: string) => void;
   getConfiguration: () => { getCredential: () => { getURL: () => string } };
 };
@@ -70,6 +71,9 @@ export function createService<Params extends unknown[], Result>(id: string, call
     setURL: (value: string) => { url = value; },
     getRequestMethod: () => method,
     setRequestMethod: (value: string) => { method = value; },
+    setAuthentication: (value: string) => {
+      if (value !== 'NONE') throw new Error('Harness services do not use credential authentication');
+    },
     addHeader: (name: string, value: string) => { headers[name] = value; },
     getConfiguration: () => ({ getCredential: () => ({ getURL: () => config.url }) }),
     call(...params: Params) {
