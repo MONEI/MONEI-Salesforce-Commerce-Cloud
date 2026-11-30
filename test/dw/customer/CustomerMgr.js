@@ -42,8 +42,8 @@ class Wallet {
 
 function createCustomer(customerNo, fields = {}) {
   if (state.customers.has(customerNo)) throw new Error('Duplicate customer number');
-  const profile = { ...fields, customerNo, custom: fields.custom ?? {} };
   const wallet = new Wallet();
+  const profile = { ...fields, customerNo, custom: fields.custom ?? {}, wallet };
   const customer = {
     authenticated: true,
     registered: true,

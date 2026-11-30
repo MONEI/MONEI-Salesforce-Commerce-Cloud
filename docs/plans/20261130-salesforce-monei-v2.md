@@ -640,8 +640,8 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
 **Files:**
 - Create: `cartridges/int_monei/cartridge/scripts/monei/payload.js`, `test/unit/int_monei/payload.test.ts`
 
-- [ ] `build(order, request)` as in Technical Details > Payment request, without `customerId` (task 12 adds it). It throws `UnsendablePayment` with a reason for a currency without 2 decimals, an invalid `orderId`, or an amount of 0.
-- [ ] Unit tests:
+- [x] `build(order, request)` as in Technical Details > Payment request, without `customerId` (task 12 adds it). It throws `UnsendablePayment` with a reason for a currency without 2 decimals, an invalid `orderId`, or an amount of 0.
+- [x] Unit tests:
   - EUR 19.99 gives `amount` 1999;
   - JPY throws;
   - prefix `stg_` with order `00001234` gives `orderId` `stg_00001234`;
@@ -652,7 +652,7 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
   - `metadata` holds the order number and token, and `completeUrl`, `failUrl` and `cancelUrl` contain no token;
   - a saved-card order sends that card's `creditCardToken` and no `generatePaymentToken`.
   - Bugs caught: the amount off by one cent (float truncation); MONEI 400 for an unknown method value; AUTH for a method that cannot hold; a callback that cannot open the order; the order token leaking through URLs; abandoned hosted payments that never expire; a token generated twice.
-- [ ] `pnpm test` passes.
+- [x] `pnpm test` passes.
 
 ### Task 7: Status sync
 
