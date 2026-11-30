@@ -128,7 +128,7 @@ function build(order, request) {
     if (method === 'MONEI_CARD' && buyer && buyer.registered && buyer.authenticated) {
         const uuid = instrument.custom.moneiSavedCardUUID;
         if (uuid) {
-            const token = savedCardToken(buyer, uuid, order.custom.moneiMode);
+            const token = savedCardToken(buyer, uuid, order.custom.moneiMode || config.mode());
             if (token) payload.paymentToken = token;
         } else if (instrument.custom.moneiSaveCard) {
             payload.generatePaymentToken = true;

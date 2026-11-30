@@ -173,7 +173,10 @@ function orderWithSavedCard() {
 }
 
 test('a saved card uses its wallet token without generating a second one', () => {
-  const payload = build(orderWithSavedCard(), {});
+  const order = orderWithSavedCard();
+  // SFCC reads an unset custom attribute as null; the first Authorize builds before it stores the mode.
+  Transaction.wrap(() => { order.custom.moneiMode = null; });
+  const payload = build(order, {});
 
   expect(payload.paymentToken).toBe('saved-card-fixture');
   expect(payload).not.toHaveProperty('generatePaymentToken');
