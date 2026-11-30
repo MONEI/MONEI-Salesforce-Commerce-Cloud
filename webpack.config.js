@@ -1,55 +1,29 @@
-'use strict';
+import { globSync } from 'node:fs';
+import path from 'node:path';
 
-var path = require('path');
-var ExtractTextPlugin = require('sgmf-scripts')['extract-text-webpack-plugin'];
-var jsFiles = require('sgmf-scripts').createJsPath();
-var scssFiles = require('sgmf-scripts').createScssPath();
+const cartridge = path.join(import.meta.dirname, 'cartridges/int_monei_sfra/cartridge');
 
-module.exports = [{
-    mode: 'production',
-    name: 'js',
-    entry: jsFiles,
-    output: {
-        path: path.resolve('./cartridges/int_monei_sfra/cartridge/static'),
-        filename: '[name].js'
-    }
-}, {
-    mode: 'none',
-    name: 'scss',
-    entry: scssFiles,
-    output: {
-        path: path.resolve('./cartridges/int_monei_sfra/cartridge/static'),
-        filename: '[name].css'
-    },
-    module: {
-        rules: [{
-            test: /\.scss$/,
-            use: ExtractTextPlugin.extract({
-                use: [{
-                    loader: 'css-loader',
-                    options: {
-                        url: false,
-                        minimize: true
-                    }
-                }, {
-                    loader: 'postcss-loader',
-                    options: {
-                        plugins: [
-                            require('autoprefixer')()
-                        ]
-                    }
-                }, {
-                    loader: 'sass-loader',
-                    options: {
-                        includePaths: [
-                            path.resolve('node_modules')
-                        ]
-                    }
-                }]
-            })
-        }]
-    },
-    plugins: [
-        new ExtractTextPlugin({ filename: '[name].css' })
-    ]
-}];
+function entries(input, output, extension) {
+  const directory = path.join(cartridge, 'client/default', input);
+  return globSync(`**/*${extension}`, { cwd: directory }).map((file) => [
+    path.posix.join(output, file.split(path.sep).join('/').slice(0, -extension.length)),
+    path.join(directory, file),
+  ]);
+}
+
+export default {
+  mode: 'production',
+  entry: Object.fromEntries([
+    ...entries('js', 'js', '.js'),
+    ...entries('scss', 'css', '.scss'),
+  ]),
+  output: {
+    path: path.join(cartridge, 'static/default'),
+    filename: '[name].js',
+    cssFilename: '[name].css',
+  },
+  experiments: { css: true },
+  module: {
+    rules: [{ test: /\.scss$/, type: 'css/global', use: 'sass-loader' }],
+  },
+};

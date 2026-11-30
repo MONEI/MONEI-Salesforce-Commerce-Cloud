@@ -538,19 +538,19 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
   - cartridges: `cartridges/{int_monei,int_monei_sfra,bm_monei}/cartridge/<name>.properties`, `cartridges/*/package.json`, `cartridges/*/.project`, and `cartridges/int_monei/cartridge/scripts/monei/version.js` (`2.0.0-beta.1`).
 - Modify: `.gitignore` (the built `static/default/{js,css}`), `README.md` (a stub that points to this plan until task 20).
 
-- [ ] Delete every 1.x file listed above.
-- [ ] `package.json`:
+- [x] Delete every 1.x file listed above.
+- [x] `package.json`:
   - pnpm, with Node from `.nvmrc` (current LTS);
   - dev dependencies: Vitest, ESLint 9 + `eslint-plugin-es-x` (the 22.7 feature set on server paths), webpack 5 + sass, Playwright. No `dw-api-mock`;
   - scripts: `lint`, `test`, `build`, `e2e:start`, `e2e`, `e2e:stop`;
   - webpack: one entry per file in `cartridges/int_monei_sfra/cartridge/client/default/{js,scss}`, output to `static/default/{js,css}`. It passes with no entries.
-- [ ] `test/dw/`: the in-memory `dw` (Testing Strategy).
-- [ ] `test/resolver.ts` (per-cartridge path, Testing Strategy) and `test/stubs/server.js`. The stub supports `get`, `post`, `prepend`, `append`, `extend`, `exports`, `middleware.https`, `route:BeforeComplete` and `route:Complete`. `prepend`/`append` on a route name the extended controller stub does not declare throws, so a wrong route name fails a unit test. It runs a route's middleware chain with a fake `req` and `res` (`setViewData`, `json`, `redirect`, `render`, `setStatusCode`).
-- [ ] CI `ci.yml`: install, lint, `pnpm test` and `pnpm build`, on PRs and on `main`. Actions are pinned to a SHA. One aggregate `CI` job.
-- [ ] Tests:
+- [x] `test/dw/`: the in-memory `dw` (Testing Strategy).
+- [x] `test/resolver.ts` (per-cartridge path, Testing Strategy) and `test/stubs/server.js`. The stub supports `get`, `post`, `prepend`, `append`, `extend`, `exports`, `middleware.https`, `route:BeforeComplete` and `route:Complete`. `prepend`/`append` on a route name the extended controller stub does not declare throws, so a wrong route name fails a unit test. It runs a route's middleware chain with a fake `req` and `res` (`setViewData`, `json`, `redirect`, `render`, `setStatusCode`).
+- [x] CI `ci.yml`: install, lint, `pnpm test` and `pnpm build`, on PRs and on `main`. Actions are pinned to a SHA. One aggregate `CI` job.
+- [x] Tests:
   - `tooling.test.ts`: a server-path fixture with a construct that compatibility mode 22.7 does not support (from the SFCC page, for example `async function`) fails ESLint, and the same file with a supported construct (an arrow function) passes. Bug caught: server code that SFCC cannot run passes lint, or valid code is refused.
   - `dw.test.ts`: `Mac` HMAC-SHA256 of `"a"` with key `"k"` equals the literal hex from Python. Bug caught: a no-op crypto mock makes every signature test in task 5 pass vacuously.
-- [ ] `pnpm lint`, `pnpm test` and `pnpm build` pass.
+- [x] `pnpm lint`, `pnpm test` and `pnpm build` pass.
 
 ### Task 2: Harness e2e infrastructure
 
