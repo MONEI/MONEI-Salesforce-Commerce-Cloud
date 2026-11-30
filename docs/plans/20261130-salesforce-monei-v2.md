@@ -560,21 +560,21 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
   - e2e: `e2e/playwright.config.ts`, `e2e/scripts/start.sh`, `e2e/scripts/stop.sh`, `e2e/scripts/tunnel.sh`, `e2e/utils/preflight.ts`, `e2e/.env.example`, `e2e/specs/smoke.spec.ts`, `e2e/README.md`.
 - Modify: `.gitignore` (`e2e/.env`, `e2e/.generated/`), `package.json` (scripts).
 
-- [ ] `svc.ts`:
+- [x] `svc.ts`:
   - `LocalServiceRegistry.createService(id, callbacks)` returns a service whose `call()` runs `createRequest`, makes the HTTPS request synchronously (a worker thread plus `Atomics.wait`), then runs `parseResponse`.
   - The result mirrors `dw.svc.Result`: `ok`, `status`, `error`, `errorMessage`, `object`.
   - Base URLs and timeouts mirror `services.xml`.
-- [ ] `server.ts`: an HTTP server on a local port that holds the in-memory `dw` state, with `POST /notify` and `GET /return` (both answer 200 until tasks 9 and 10 fill them in, so MONEI does not keep retrying) and the token-protected `/_test/` router with `order/read` and `pref/set` (Testing Strategy). A request to `/_test/` without the token gets 404.
+- [x] `server.ts`: an HTTP server on a local port that holds the in-memory `dw` state, with `POST /notify` and `GET /return` (both answer 200 until tasks 9 and 10 fill them in, so MONEI does not keep retrying) and the token-protected `/_test/` router with `order/read` and `pref/set` (Testing Strategy). A request to `/_test/` without the token gets 404.
   - `tunnel.sh` opens a cloudflared quick tunnel and writes the public URL to `e2e/.generated/tunnel.env` (Medusa's pattern).
   - The harness `URLUtils` maps `Monei-Return` and `Monei-Notify` to `<tunnel>/return` and `<tunnel>/notify`.
   - `start.sh` runs `pnpm build` first.
-- [ ] `preflight.ts`:
+- [x] `preflight.ts`:
   - refuses a key that does not start with `pk_test_` (the harness verifies v1; an `mk_` key would also need its secret);
   - checks with `GET /allowed-payment-methods` that the account offers card, Bizum and PayPal;
   - never puts the key in an error message.
-- [ ] ⚠️ The spec below needs `e2e/.env`, which the user provides. If the file is missing, leave this checkbox and the harness specs of later tasks unchecked with a ⚠️ note, and go on. Unit tests do not need it.
-- [ ] `smoke.spec.ts`: a raw `GET /allowed-payment-methods` through the harness service answers 200. Bug caught: the sync HTTP bridge or the TLS path is broken, so no later spec can run.
-- [ ] `pnpm test` passes. When `e2e/.env` exists, `pnpm e2e:start && pnpm e2e` also passes.
+- [x] ⚠️ The spec below needs `e2e/.env`, which the user provides. If the file is missing, leave this checkbox and the harness specs of later tasks unchecked with a ⚠️ note, and go on. Unit tests do not need it.
+- [x] `smoke.spec.ts`: a raw `GET /allowed-payment-methods` through the harness service answers 200. Bug caught: the sync HTTP bridge or the TLS path is broken, so no later spec can run.
+- [x] `pnpm test` passes. When `e2e/.env` exists, `pnpm e2e:start && pnpm e2e` also passes.
 
 ### Task 3: Base metadata and the drift gate
 
