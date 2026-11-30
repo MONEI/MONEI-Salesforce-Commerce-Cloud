@@ -1046,7 +1046,7 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
 
 ### Task 20: [Final] README, CHANGELOG, CONTRIBUTING
 
-- [ ] README:
+- [x] README:
   - status: "beta, not run on SFCC" until the SFRA e2e plan runs;
   - requirements: SFRA 7.x, compatibility mode 22.7, a public HTTPS callback URL with no redirect;
   - install: `pnpm build`; upload the three cartridges; set the site path `int_monei_sfra:int_monei:app_storefront_base` and the BM path `bm_monei:int_monei`; rename `sites/RefArch` and the job `site-id`, then import `metadata/`; assign the BM module to a role; enable the jobs;
@@ -1054,8 +1054,8 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
   - how it works: status from MONEI, the callback, the reconcile job;
   - customers and saved cards;
   - limits: the Known gaps; the BM order-cancel gap; Disconnect does not revoke; the template overrides to merge with a storefront's own.
-- [ ] CHANGELOG `2.0.0-beta.1`: a rewrite. 1.x ids are not kept, and nothing is migrated.
-- [ ] CONTRIBUTING: the commands and the `e2e/.env` setup.
+- [x] CHANGELOG `2.0.0-beta.1`: a rewrite. 1.x ids are not kept, and nothing is migrated.
+- [x] CONTRIBUTING: the commands and the `e2e/.env` setup.
 
 ## Post-Completion
 
