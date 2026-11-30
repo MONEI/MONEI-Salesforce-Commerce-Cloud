@@ -5,6 +5,7 @@ const OrderMgr = require('dw/order/OrderMgr');
 const URLUtils = require('dw/web/URLUtils');
 const checkout = require('*/cartridge/scripts/monei/checkout');
 const config = require('*/cartridge/scripts/monei/config');
+const notify = require('*/cartridge/scripts/monei/notify');
 const { isMoneiMethod } = require('*/cartridge/scripts/monei/payload');
 const { fetchPayment, matchesOrder } = require('*/cartridge/scripts/monei/sync');
 const moneiOrders = require('../scripts/moneiOrders');
@@ -77,6 +78,12 @@ server.get('Return', server.middleware.https, function (req, res, next) {
     } else {
         res.render('monei/pending', { orderNo: order.orderNo });
     }
+    return next();
+});
+
+server.post('Notify', server.middleware.https, function (req, res, next) {
+    const result = notify.handle(request.httpParameterMap.requestBodyAsString, request.httpHeaders['monei-signature']);
+    res.setStatusCode(result.status);
     return next();
 });
 

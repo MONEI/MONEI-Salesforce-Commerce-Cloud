@@ -2,6 +2,7 @@ import './loader.ts';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import checkout from '../../cartridges/int_monei/cartridge/scripts/monei/checkout.js';
+import notify from '../../cartridges/int_monei/cartridge/scripts/monei/notify.js';
 import { isMoneiMethod } from '../../cartridges/int_monei/cartridge/scripts/monei/payload.js';
 import { createRequestContext, installRequestGlobals, withRequest } from '../dw/index.js';
 import Basket from '../dw/order/Basket.js';
@@ -16,6 +17,7 @@ if (!token || !localUrl) throw new Error('Run pnpm e2e:start to configure the ha
 
 const authorization = Buffer.from(`Bearer ${token}`);
 const localPort = Number(new URL(localUrl).port);
+const notifyPaths = new Map<string, string[]>();
 installRequestGlobals();
 Site.current.setCustomPreferenceValue('moneiMode', 'test');
 Site.current.setCustomPreferenceValue('moneiTestApiKey', process.env.MONEI_TEST_API_KEY?.trim());
@@ -26,17 +28,22 @@ function send(response: ServerResponse, status: number, body?: object) {
   response.end(body ? JSON.stringify(body) : undefined);
 }
 
-async function readJson(request: IncomingMessage): Promise<Record<string, unknown> | null> {
+async function readBody(request: IncomingMessage, limit: number) {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of request.iterator({ destroyOnReturn: false })) {
     size += chunk.length;
-    if (size > 16_384) return null;
+    if (size > limit) return null;
     chunks.push(chunk);
   }
 
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+function parseObject(body: string | null): Record<string, unknown> | null {
+  if (body === null) return null;
   try {
-    const payload = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    const payload = JSON.parse(body);
     return payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : null;
   } catch {
     return null;
@@ -54,7 +61,9 @@ function createOrder(method: string) {
     basket.createPaymentInstrument(method, basket.totalGrossPrice);
     const order = OrderMgr.createOrder(basket, orderNo);
     const instrument = order.getPaymentInstruments(method).toArray()[0];
-    if (checkout.authorize(order, instrument, context.request).error) {
+    const result = checkout.authorize(order, instrument, context.request);
+    if (order.custom.moneiOrderId) notifyPaths.set(order.custom.moneiOrderId, []);
+    if (result.error) {
       OrderMgr.failOrder(order, true);
       return null;
     }
@@ -70,7 +79,18 @@ function createOrder(method: string) {
 
 async function handle(request: IncomingMessage, response: ServerResponse) {
   const { pathname, searchParams } = new URL(request.url ?? '/', localUrl);
-  if (pathname === '/notify' && request.method === 'POST') return send(response, 200);
+  if (pathname === '/notify' && request.method === 'POST') {
+    const body = await readBody(request, 131_072);
+    if (body === null) return send(response, 400);
+    const header = request.headers['monei-signature'];
+    const result = withRequest(createRequestContext({ storefront: true, sessionId: 'notify' }), () =>
+      notify.handle(body, typeof header === 'string' ? header : undefined));
+    if (result.path) {
+      const orderId = parseObject(body)?.orderId;
+      if (typeof orderId === 'string') notifyPaths.get(orderId)?.push(result.path);
+    }
+    return send(response, result.status);
+  }
   if (pathname === '/return' && request.method === 'GET') {
     const orderNo = searchParams.get('orderID');
     const order = orderNo && OrderMgr.getOrder(orderNo);
@@ -94,10 +114,11 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
       paymentStatus: order.paymentStatus.value,
       confirmationStatus: order.confirmationStatus.value,
       exportStatus: order.exportStatus.value,
+      notifyPaths: notifyPaths.get(order.custom.moneiOrderId) ?? [],
     });
   }
   if (pathname === '/_test/pref/set' && request.method === 'POST') {
-    const preference = await readJson(request);
+    const preference = parseObject(await readBody(request, 16_384));
     if (typeof preference?.name !== 'string' || !/^monei[A-Z][a-zA-Z0-9]*$/.test(preference.name) || !('value' in preference)) {
       return send(response, 400);
     }
@@ -105,7 +126,7 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
     return send(response, 204);
   }
   if (pathname === '/_test/order/create' && request.method === 'POST') {
-    const payload = await readJson(request);
+    const payload = parseObject(await readBody(request, 16_384));
     if (typeof payload?.method !== 'string' || !isMoneiMethod(payload.method)) return send(response, 400);
     const result = createOrder(payload.method);
     return result ? send(response, 201, result) : send(response, 502);

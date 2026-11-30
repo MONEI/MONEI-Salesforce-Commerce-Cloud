@@ -807,11 +807,11 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
 
 **Files:**
 - Create: `cartridges/int_monei/cartridge/scripts/monei/notify.js`, `cartridges/int_monei/cartridge/scripts/jobs/reconcile.js`, `metadata/jobs.xml` (`MONEI-Reconcile`)
-- Modify: `cartridges/int_monei_sfra/cartridge/controllers/Monei.js` (`Notify`), `test/harness/server.ts` (`/notify`, recording each result's path)
-- Create: `test/unit/int_monei/notify.test.ts`, `test/unit/int_monei/reconcile.test.ts`, `e2e/specs/hosted.spec.ts`, `e2e/specs/callback.spec.ts`
+- Modify: `cartridges/int_monei_sfra/cartridge/controllers/Monei.js` (`Notify`), `test/harness/server.ts` (`/notify`, recording each result's path), `api.js` (cancel sends an empty JSON object), `checkout.js` (clears a stale saved-card selection when no token is sent), and `test/unit/int_monei/checkout.test.ts`.
+- Create: `test/unit/int_monei/notify.test.ts`, `test/unit/int_monei/reconcile.test.ts`, `test/unit/int_monei_sfra/notifyRoute.test.ts`, `e2e/fixtures/hosted.ts`, `e2e/specs/hosted.spec.ts`, `e2e/specs/callback.spec.ts`
 
-- [ ] `notify.handle(rawBody, header)` returns `{status, path}` (Flow step 6; `path` is null for a 400). `Monei-Notify` reads `request.httpParameterMap.requestBodyAsString`, calls it, and sets the status code with an empty body. The reconcile job follows Flow step 7.
-- [ ] Unit tests:
+- [x] `notify.handle(rawBody, header)` returns `{status, path}` (Flow step 6; `path` is null for a 400). `Monei-Notify` reads `request.httpParameterMap.requestBodyAsString`, calls it, and sets the status code with an empty body. The reconcile job follows Flow step 7.
+- [x] Unit tests:
   - Parsing: a body with no string `id`: 400, `path` null, no MONEI call.
   - Verified path (each row asserts `path` = `verified`):
     - a signed `pk_` SUCCEEDED callback for a placed NOT_PAID order: PAID (the fallback could not reach a placed order);
@@ -846,14 +846,14 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
     - MONEI is not told to retry a transient error;
     - abandoned orders hold stock;
     - reconcile polls everything, nothing, or blocked orders forever.
-- [ ] Harness specs:
+- [x] Harness specs:
   - hosted card with 3DS: the order is placed and PAID, and the MONEI payment's `traceDetails.userAgent` starts with `MONEI/Salesforce/`;
   - hosted declined card: `/return` gives `failed`;
   - hosted cancel: `/return` gives `failed`, MONEI CANCELED;
   - hosted PayPal: placed (1 retry on CI);
   - callback only (`/return` never opened): the real signed callback through the tunnel places the order, through the `verified` path (`server.ts` records each `/notify` result per order number; `order/read` returns that order's paths).
   - Bugs caught: a real callback refused by the signature or the tunnel host; an order that depends on the buyer returning; a hosted cancel that strands the buyer.
-- [ ] `pnpm test` and `pnpm e2e` pass.
+- [x] `pnpm test` and `pnpm e2e` pass.
 
 ### Task 11: Operations and the BM order panel
 

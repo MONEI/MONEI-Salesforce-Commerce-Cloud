@@ -173,6 +173,7 @@ test('a buyer returning before confirmation can reopen their basket after a succ
   expect(exchange.mock.calls.map(([call]) => [call.method, call.url])).toEqual([
     ['GET', '/payments/abc'], ['POST', '/payments/abc/cancel'], ['GET', '/payments/abc'],
   ]);
+  expect(exchange.mock.calls[1][0].body).toBe('{}');
   expect(order.status.value).toBe(Order.ORDER_STATUS_FAILED);
   expect(BasketMgr.getCurrentBasket()).toBe(basket);
 });

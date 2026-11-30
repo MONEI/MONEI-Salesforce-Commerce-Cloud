@@ -54,6 +54,8 @@ function authorize(order, instrument, request) {
             order.custom.moneiTransactionType = body.transactionType;
             order.custom.moneiFraudStatus = request.custom.moneiFraudStatus || 'success';
             order.custom.moneiPostAuth = 'pending';
+            // A wallet entry can disappear between payment selection and Authorize.
+            if (instrument.custom.moneiSavedCardUUID && !body.paymentToken) instrument.custom.moneiSavedCardUUID = null;
         });
     } catch (error) {
         if (error.name !== 'UnsendablePayment') throw error;

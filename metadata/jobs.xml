@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jobs xmlns="http://www.demandware.com/xml/impex/jobs/2015-07-01">
+    <job job-id="MONEI-Reconcile" priority="0">
+        <flow>
+            <context site-id="RefArch"/>
+            <step step-id="Reconcile" type="ExecuteScriptModule" enforce-restart="false">
+                <parameters>
+                    <parameter name="ExecuteScriptModule.Module">int_monei/cartridge/scripts/jobs/reconcile.js</parameter>
+                    <parameter name="ExecuteScriptModule.FunctionName">execute</parameter>
+                    <parameter name="ExecuteScriptModule.Transactional">false</parameter>
+                    <parameter name="ExecuteScriptModule.TimeoutInSeconds">3600</parameter>
+                </parameters>
+            </step>
+        </flow>
+        <triggers>
+            <run-recurring enabled="true">
+                <recurrence>
+                    <date-from>2026-11-30Z</date-from>
+                    <start-time>00:00:00.000Z</start-time>
+                    <interval>15m</interval>
+                </recurrence>
+            </run-recurring>
+        </triggers>
+    </job>
+</jobs>
