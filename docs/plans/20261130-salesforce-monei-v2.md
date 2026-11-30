@@ -599,21 +599,21 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
 **Files:**
 - Create: `cartridges/int_monei/cartridge/scripts/monei/config.js`, `log.js`, `api.js`, `test/unit/int_monei/api.test.ts`
 
-- [ ] `config`: `mode()`; `credentials(mode)`, which returns `{accountId, apiKey, signingSecret}` or null when the key is empty; `isConnectKey(key)` (`mk_` prefix); `transactionType()`; `isOnsite(method)`; `orderIdPrefix()`; `CONNECT_ENABLED = false`.
-- [ ] `log`: the `monei` category; `critical()` maps to `fatal`.
-- [ ] `api`:
+- [x] `config`: `mode()`; `credentials(mode)`, which returns `{accountId, apiKey, signingSecret}` or null when the key is empty; `isConnectKey(key)` (`mk_` prefix); `transactionType()`; `isOnsite(method)`; `orderIdPrefix()`; `CONNECT_ENABLED = false`.
+- [x] `log`: the `monei` category; `critical()` maps to `fatal`.
+- [x] `api`:
   - one `monei.http` service per call;
   - headers: `Authorization: <key>` (raw), `Content-Type: application/json`, and the User-Agent (Key decisions);
   - log callbacks return only `<METHOD> <path> <status> <requestId>`;
   - functions, each taking the key explicitly: `getPayment`, `createPayment`, `capturePayment`, `cancelPayment`, `refundPayment`, `allowedPaymentMethods`, `registerApplePayDomain`, `createCustomer`, `getCustomer`, `deleteCustomer`, `deletePaymentMethod`;
   - results: `{ok:true, body}`, or `{ok:false, status, message}` (MONEI's `message`). A timeout or network error gives `{ok:false, status:0}`. Nothing throws.
-- [ ] Unit tests (mocked `dw/svc`):
+- [x] Unit tests (mocked `dw/svc`):
   - two calls with two keys each send their own key;
   - the User-Agent for version `2.0.0-beta.1` and `compatibilityMode` 2207 is `MONEI/Salesforce/2.0.0-beta.1 (compat 22.7)`;
   - a 400 body `{"status":"BadRequestError","statusCode":400,"message":"The order \"X\" has already been paid"}` gives `{ok:false, status:400, message:<that text>}`;
   - the request and response log messages of a `getPayment` whose response holds a `paymentToken`, an email and `pk_test_x` contain none of them.
   - Bugs caught: the live key used for a test-mode order; MONEI cannot attribute payments, or sees `compat 2207`; refusal texts lost (task 11 maps them); keys, tokens or PII written to the service log.
-- [ ] `pnpm test` passes.
+- [x] `pnpm test` passes.
 
 ### Task 5: Callback signature check
 
