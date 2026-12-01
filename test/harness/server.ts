@@ -221,7 +221,7 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
     const wallet = buyer.profile.wallet;
     const entry = wallet.getPaymentInstruments('MONEI_CARD').toArray().find((card) => card.UUID === payload.uuid);
     if (!entry) return send(response, 404);
-    customers.deletePaymentMethod(entry, payload.customerNo);
+    customers.deletePaymentMethod(entry);
     Transaction.wrap(() => wallet.removePaymentInstrument(entry));
     return send(response, 204);
   }
