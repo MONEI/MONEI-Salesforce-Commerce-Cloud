@@ -4,7 +4,7 @@ Trello: https://trello.com/c/uvRyE6oj
 
 ## Overview
 
-- This is the second part of `docs/plans/20261130-salesforce-monei-v2.md`. **Read that file first.** Its Context, Development Approach, Solution Overview, Technical Details and Known gaps apply here unchanged. A reference like "task 8" means a task in that file.
+- This is the second part of `docs/plans/completed/20261130-salesforce-monei-v2.md`. **Read that file first.** Its Context, Development Approach, Solution Overview, Technical Details and Known gaps apply here unchanged. A reference like "task 8" means a task in that file.
 - This plan verifies what the first plan could only stub:
   - the SFRA hooks (form processor, processor, `app.monei.order.placed`) and the `CheckoutServices-PlaceOrder` prepend under real SFRA 7.x, including base checkout JS POSTing to `continueUrl`;
   - the ISML overrides and client JS on the real checkout;
