@@ -35,6 +35,8 @@ Give each store or staging copy on the same MONEI account a distinct order ID pr
 
 Enable the methods you offer under **Merchant Tools → Ordering → Payment Methods**. All six can use MONEI's hosted checkout. Select card, Bizum, PayPal, or Apple Pay / Google Pay in the onsite settings to show their monei.js components on your storefront. MB WAY and Multibanco use hosted checkout.
 
+MONEI offers Bizum only to buyers in Spain, Andorra and Ireland. It uses the order's billing country, or the buyer's IP address when the order has no billing country. A buyer outside those countries does not see the Bizum button.
+
 Choose `SALE` to capture immediately or `AUTH` to authorize card, PayPal, and wallet payments for later capture. Bizum, MB WAY, and Multibanco always use `SALE`. MONEI payments require a positive amount in a currency with two decimal places.
 
 Save **MONEI → Settings** again after enabling `MONEI_WALLET`. Saving with that method active registers the site's primary HTTPS host for Apple Pay in the selected mode. Register any additional storefront domains with MONEI. Each domain must serve `/.well-known/apple-developer-merchantid-domain-association` over HTTPS. The cartridge serves the association file through `RedirectURL`. A registration warning leaves your settings saved.

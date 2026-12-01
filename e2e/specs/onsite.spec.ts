@@ -69,23 +69,28 @@ test('an invalid card number shows the component error without leaving the pay p
   await expect(page).toHaveURL(order.onsiteUrl);
 });
 
-test('the Bizum modal submits its token and completes the payment', async ({ page }) => {
-  const order = await openOnsite(page, 'MONEI_BIZUM');
-  const button = page.frameLocator('#monei-component iframe[title="monei_bizum_button"]').getByTestId('bizum-button');
-  await expect(button, 'the Bizum component mounted').toBeVisible({ timeout: mountTimeout });
-  await button.click();
-  const modal = page.frameLocator('iframe[title="monei_bizum"]');
-  const phone = modal.getByTestId('bizum-phone-input');
-  // The iframe can reset the field during hydration.
-  await expect(async () => {
-    await phone.fill('');
-    await phone.pressSequentially('+34500000000', { delay: keystrokeDelay });
-    expect((await phone.inputValue()).replace(/\D/g, '')).toBe('34500000000');
-  }).toPass({ timeout: 30_000 });
+test.describe('onsite Bizum', () => {
+  // MONEI's Bizum test flow sometimes never returns to the store.
+  test.describe.configure({ retries: process.env.CI ? 1 : 0 });
 
-  await afterReturn(page, order.returnUrl, () => modal.getByTestId('bizum-pay-button').click());
-  await expect.poll(async () => (await getPayment(order.paymentId)).status, { timeout: 60_000 }).toBe('SUCCEEDED');
-  await expect.poll(async () => (await readOrder(order.orderNo)).status, { timeout: 60_000 }).toBe(3);
+  test('the Bizum modal submits its token and completes the payment', async ({ page }) => {
+    const order = await openOnsite(page, 'MONEI_BIZUM');
+    const button = page.frameLocator('#monei-component iframe[title="monei_bizum_button"]').getByTestId('bizum-button');
+    await expect(button, 'the Bizum component mounted').toBeVisible({ timeout: mountTimeout });
+    await button.click();
+    const modal = page.frameLocator('iframe[title="monei_bizum"]');
+    const phone = modal.getByTestId('bizum-phone-input');
+    // The iframe can reset the field during hydration.
+    await expect(async () => {
+      await phone.fill('');
+      await phone.pressSequentially('+34500000000', { delay: keystrokeDelay });
+      expect((await phone.inputValue()).replace(/\D/g, '')).toBe('34500000000');
+    }).toPass({ timeout: 30_000 });
+
+    await afterReturn(page, order.returnUrl, () => modal.getByTestId('bizum-pay-button').click());
+    await expect.poll(async () => (await getPayment(order.paymentId)).status, { timeout: 60_000 }).toBe('SUCCEEDED');
+    await expect.poll(async () => (await readOrder(order.orderNo)).status, { timeout: 60_000 }).toBe(3);
+  });
 });
 
 test.describe('onsite PayPal', () => {

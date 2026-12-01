@@ -19,6 +19,8 @@ Webpack builds storefront JavaScript and Sass into `cartridges/int_monei_sfra/ca
 
 Copy `e2e/.env.example` to `e2e/.env`. Set `MONEI_TEST_API_KEY` to a `pk_test_` key for an account with card, Bizum, and PayPal. Set `MONEI_TEST_ACCOUNT_ID` if you want to check the account explicitly. Keep `e2e/.env` and `e2e/.generated/` out of Git.
 
+The harness gives Bizum orders a Spanish billing address. Without one, MONEI locates the buyer by IP address and hides Bizum outside Spain, Andorra and Ireland, for example on GitHub's US runners.
+
 The tunnel uses Linux Docker host networking. With Docker running, install Playwright's Chromium and start the harness.
 
 ```sh

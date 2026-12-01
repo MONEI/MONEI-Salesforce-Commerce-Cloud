@@ -69,7 +69,9 @@ function createOrder(method: string, buyer: ReturnType<typeof CustomerMgr.create
   return withRequest(context, () => {
     // The Bizum test processor only approves amounts under EUR 5.
     const amount = method === 'MONEI_BIZUM' ? 1.23 : 12.36;
-    const basket = new Basket({ amount, customerLocaleID: 'en_US', customer: buyer });
+    // MONEI offers Bizum only to Spanish buyers; without a billing country it locates the buyer by IP.
+    const billingAddress = method === 'MONEI_BIZUM' ? { countryCode: { value: 'ES' } } : undefined;
+    const basket = new Basket({ amount, customerLocaleID: 'en_US', customer: buyer, billingAddress });
     BasketMgr.setCurrentBasket(basket);
     const basketInstrument = basket.createPaymentInstrument(method, basket.totalGrossPrice);
     if (buyer && method === 'MONEI_CARD') {
