@@ -1009,7 +1009,7 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
   - refused as `callbackPrefix`: the same path with `Sites-RefArch-Site/en_US`;
   - still refused: a Sylius URI with 3 prefix segments (`callbackDepth`), and one with a dotted segment (`callbackDot`).
   - Bugs caught: SFCC stores cannot connect; the new rule loosens other clients.
-- [ ] Each repo's suite passes. PRs open only with the user's OK. (⚠️ pending: common and dashboards CI pass; authorization-, account-, appsync- and cognito-service CI waits for the `@monei/common` release, which needs the user's OK)
+- [x] Each repo's suite passes. PRs open only with the user's OK. (2026-12-01: `@monei/common` 14.27.0 released; CI green on each merged head; prod: https://github.com/MONEI/account-service/pull/1446, https://github.com/MONEI/appsync-service/pull/1051, https://github.com/MONEI/cognito-service/pull/367, https://github.com/MONEI/authorization-service/pull/158, https://github.com/MONEI/dashboards/pull/1406. No real Connect has run end to end yet.)
 
 ### Task 17: Customers contract v10
 
