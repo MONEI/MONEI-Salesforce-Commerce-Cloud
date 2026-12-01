@@ -7,8 +7,10 @@ const log = require('./log');
 function saveFromPayment(order, payment) {
     const token = payment.paymentToken;
     const accountId = payment.accountId;
+    const customerId = payment.customerId;
     const card = payment.paymentMethod && payment.paymentMethod.card;
     if (typeof token !== 'string' || !token.trim() || !accountId || !card
+        || typeof customerId !== 'string' || !customerId.trim()
         || typeof card.brand !== 'string' || !card.brand || !/^\d{4}$/.test(card.last4)
         || !Number.isFinite(card.expiration) || card.expiration <= 0) return;
     const expiry = new Date(card.expiration * 1000);
@@ -35,6 +37,7 @@ function saveFromPayment(order, payment) {
                         entry.setCreditCardToken(token);
                         entry.custom.moneiMode = order.custom.moneiMode;
                         entry.custom.moneiAccountId = accountId;
+                        entry.custom.moneiCustomerId = customerId;
                     }
                     // A replay must not restore a card the buyer removed after saving it.
                     instrument.custom.moneiSaveCard = false;
@@ -57,8 +60,13 @@ function listForCheckout(buyer, mode) {
     if (!credentials || !credentials.accountId) return [];
 
     return buyer.profile.wallet.getPaymentInstruments('MONEI_CARD').toArray().filter((entry) => (
-        entry.creditCardToken && entry.custom.moneiMode === mode && entry.custom.moneiAccountId === credentials.accountId
+        entry.creditCardToken && entry.custom.moneiCustomerId && entry.custom.moneiMode === mode && entry.custom.moneiAccountId === credentials.accountId
     ));
 }
 
-module.exports = { saveFromPayment, listForCheckout };
+function findForCheckout(buyer, uuid, mode) {
+    if (!uuid) return undefined;
+    return listForCheckout(buyer, mode).find((entry) => entry.UUID === uuid);
+}
+
+module.exports = { saveFromPayment, listForCheckout, findForCheckout };

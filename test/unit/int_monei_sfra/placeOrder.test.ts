@@ -55,7 +55,7 @@ function startSavedCardBasket() {
   Object.assign(mapping.custom, { customerNo: 'customer-fixture', accountId: 'acct-test', mode: 'test', moneiCustomerId: 'linked-buyer' });
   const entry = customer.profile.wallet.createPaymentInstrument('MONEI_CARD');
   Transaction.wrap(() => entry.setCreditCardToken('wallet-fixture'));
-  Object.assign(entry.custom, { moneiMode: 'test', moneiAccountId: 'acct-test' });
+  Object.assign(entry.custom, { moneiMode: 'test', moneiAccountId: 'acct-test', moneiCustomerId: 'linked-buyer' });
   const { instrument } = startBasket('MONEI_CARD', { customer });
   instrument.custom.moneiSavedCardUUID = entry.UUID;
 }

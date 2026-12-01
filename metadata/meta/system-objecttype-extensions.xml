@@ -113,6 +113,9 @@
             <attribute-definition attribute-id="moneiAccountId">
                 <type>string</type>
             </attribute-definition>
+            <attribute-definition attribute-id="moneiCustomerId">
+                <type>string</type>
+            </attribute-definition>
         </custom-attribute-definitions>
     </type-extension>
 </metadata>

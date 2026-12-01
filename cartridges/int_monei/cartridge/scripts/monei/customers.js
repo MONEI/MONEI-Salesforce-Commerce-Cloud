@@ -119,7 +119,7 @@ function forgetCustomerId(customerNo, staleId, mode) {
     }
 }
 
-function deletePaymentMethod(entry, customerNo) {
+function deletePaymentMethod(entry) {
     let mode;
     let accountId;
     let id;
@@ -127,10 +127,9 @@ function deletePaymentMethod(entry, customerNo) {
         mode = entry.custom.moneiMode;
         accountId = entry.custom.moneiAccountId;
         const token = entry.creditCardToken;
-        if (!customerNo || !accountId || !token) return;
-        const row = CustomObjectMgr.getCustomObject(type, mappingKey(customerNo, accountId, mode));
-        if (!row) return;
-        id = row.custom.moneiCustomerId;
+        if (!accountId || !token) return;
+        id = entry.custom.moneiCustomerId;
+        if (!id) return;
         const credentials = config.credentials(mode);
         if (!credentials || credentials.accountId !== accountId) {
             log.error('[MONEI Customers] No key to delete a method for customer {0} (account {1}, mode {2})', id, accountId, mode);

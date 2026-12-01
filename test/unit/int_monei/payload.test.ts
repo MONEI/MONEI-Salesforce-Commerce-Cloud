@@ -166,6 +166,7 @@ function orderWithSavedCard() {
   Transaction.wrap(() => entry.setCreditCardToken('saved-card-fixture'));
   entry.custom.moneiMode = 'test';
   entry.custom.moneiAccountId = 'store-account';
+  entry.custom.moneiCustomerId = 'card-owner';
   const { order, instrument } = orderWithMethod('MONEI_CARD', '00001234', { customer });
   instrument.custom.moneiSavedCardUUID = entry.UUID;
   instrument.custom.moneiSaveCard = true;

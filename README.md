@@ -51,7 +51,7 @@ Critical alerts use the custom log prefix and category `monei` at level `FATAL`.
 
 ## Customers and saved cards
 
-Signed-in shoppers are linked to a MONEI customer for the current site, account, and mode. They can opt in to save a card while paying and reuse it in the same account and mode. Removing a card from the SFRA wallet also attempts to remove it at MONEI. The wallet removal goes through even if MONEI is unavailable.
+Signed-in shoppers are linked to a MONEI customer for the current site, account, and mode. Cards saved at checkout carry their own MONEI customer ID. Sites that share a customer list and use the same MONEI account and mode can reuse and revoke those cards through the ID on each card. Revocation requires credentials for the card’s account and mode. SFRA removes the wallet entry even if remote revocation fails.
 
 When `CREDIT_CARD` is inactive and `MONEI_CARD` is active, the native add-card and save-card routes return 404. Shoppers save MONEI cards during checkout.
 

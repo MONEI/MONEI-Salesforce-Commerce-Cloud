@@ -339,7 +339,7 @@ Trello: https://trello.com/c/uvRyE6oj
   - 2-decimal currencies only.
   - Minor units = `Math.round(order.totalGrossPrice.value * 100)`, after checking `Currency.getCurrency(code).getDefaultFractionDigits() === 2`.
   - The amount must be above 0.
-- **Mode per order:** `order.custom.moneiMode` is written at `Authorize`. `sync`, operations and the job use that mode's key, so a mode switch never breaks open orders. Wallet entries store `moneiMode` and `moneiAccountId`.
+- **Mode per order:** `order.custom.moneiMode` is written at `Authorize`. `sync`, operations and the job use that mode's key, so a mode switch never breaks open orders. Wallet entries store `moneiMode`, `moneiAccountId` and `moneiCustomerId`.
 - **Credential source by key prefix:** `pk_` = manual, `mk_` = Connect. There is no separate preference.
 - **Logging:** category `monei` (`Logger.getLogger('monei', 'monei')`). Critical cases use `fatal`, errors use `error`. Service log callbacks return only `<METHOD> <path> <status> <requestId>`.
 - **User-Agent:** `MONEI/Salesforce/<version> (compat <major>.<minor>)`, formatted from `System.compatibilityMode` (2207 gives `22.7`). `<version>` is the literal in `scripts/monei/version.js`. The drift gate checks that it equals `package.json`.
@@ -383,7 +383,7 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
     - `moneiTransactionType` (enum `SALE`/`AUTH`), `moneiOnsiteMethods` (set-of-string), `moneiOrderIdPrefix` (string).
   - **Order:** `moneiOrderId`, `moneiMode`, `moneiStatus`, `moneiTransactionType`, `moneiFraudStatus`, `moneiPostAuth`, `moneiPlaceError` (strings), `moneiEmailClaimed` (boolean).
   - **OrderPaymentInstrument** (basket instruments too): `moneiSaveCard` (boolean), `moneiSavedCardUUID` (string).
-  - **CustomerPaymentInstrument:** `moneiMode`, `moneiAccountId` (strings). The token and card data use the system fields.
+  - **CustomerPaymentInstrument:** `moneiMode`, `moneiAccountId`, `moneiCustomerId` (strings). The token and card data use the system fields.
 - `meta/custom-objecttype-definitions.xml`:
   - `MoneiCustomer`, site scope: key `key` = `<customerNo>_<accountId>_<mode>`, plus `customerNo`, `accountId`, `mode`, `moneiCustomerId`.
   - `MoneiConnectState`, site scope, `retention-days` 1: key `state`, plus `verifier` (password) and `redirectUri` (string). Its age comes from the system `creationDate`.
@@ -411,7 +411,7 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
 - `customer` (email, name, phone); `billingDetails` and `shippingDetails` from the order addresses.
 - `sessionDetails`: `ip` = `request.httpRemoteAddress`, `userAgent` = `request.httpUserAgent`, `lang` = the locale's language.
 - For a logged-in buyer only:
-  - `customerId` (customers service, fail-open; task 12);
+  - `customerId` from the saved wallet card, or from the customers service otherwise (fail-open; task 12);
   - `generatePaymentToken: true` when `moneiSaveCard` is set;
   - or `paymentToken` = the wallet card's `creditCardToken`, when paying with a saved card.
 - An empty value is left out, never sent.
@@ -481,31 +481,32 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
 
 ### Customers (contract v9) and saved cards
 
-- **Service `customers` (`int_monei/customers`).** The rules are the contract's.
+- **Service `customers` (`int_monei/customers`).** The rules follow contract v9 with the saved-card ownership and retry behavior below.
   - Functions:
     - `getOrCreateCustomerId(profile, order)`;
     - `forgetCustomerId(customerNo, staleId)`;
-    - `deletePaymentMethod(entry, customerNo)`, which uses the shopper's mapping and the entry's own mode, account and token;
+    - `deletePaymentMethod(entry)`, which uses the entry's mode, account, customer ID and token. Checkout offers only entries that carry a customer ID;
     - `deleteCustomer(customerNo)`.
-  - **Mapping:** `MoneiCustomer` rows. The create and its commit sit in one `Transaction.wrap`. Any exception there, a duplicate key included, means "another request may have won": read the row again with `CustomObjectMgr.getCustomObject`.
+  - **Mapping:** Site-scoped `MoneiCustomer` rows. The create and its commit sit in one `Transaction.wrap`. Any exception there, a duplicate key included, means "another request may have won": read the row again with `CustomObjectMgr.getCustomObject`.
   - **Re-check after the save:** `CustomerMgr.getCustomerByCustomerNumber` still finds the profile.
-  - **Stale customer:** a create-payment 404 whose message is exactly `Customer not found` triggers `forgetCustomerId`, then one retry without `customerId`. A Salesforce deviation, recorded in v9: the retry also drops `generatePaymentToken`, because a token needs an owner.
+  - **Stale customer:** a create-payment 404 whose message is exactly `Customer not found` triggers `forgetCustomerId`, then one retry without `customerId`. The retry also drops `generatePaymentToken`, because a token needs an owner. If the rejected ID came from the saved card, clear the selected wallet UUID and retry without the token because deleting its owner invalidates the token.
   - Errors are logged with the prefix `[MONEI Customers]`. A payment never fails because of customer code.
 - **Delete trigger:** the `MONEI-CustomerCleanup` job (daily, site-scoped).
   - For each `MoneiCustomer` row whose profile is gone, it runs `deleteCustomer` for that customer number. It uses the row's mode key and the contract's step-1 match: that mode's account id equals the row's, and the key is not empty.
   - Rows whose profile exists are never touched.
   - Contract step 0 (subscriptions) does not apply.
 - **Wallet (`int_monei/wallet`):**
-  - **`saveFromPayment(order, payment)`.** It runs after the commit, for a registered customer whose order instrument has `moneiSaveCard`. When no wallet entry has `creditCardToken` = `payment.paymentToken`, it creates a `CustomerPaymentInstrument` `MONEI_CARD` with:
+  - **`saveFromPayment(order, payment)`.** It runs after the commit, for a registered customer whose order instrument has `moneiSaveCard`. When the payment carries a customer ID and no wallet entry has `creditCardToken` = `payment.paymentToken`, it creates a `CustomerPaymentInstrument` `MONEI_CARD` with:
     - `creditCardType` from the brand;
     - `creditCardNumber`, masked from last4;
     - `creditCardExpirationMonth`/`Year`, from `card.expiration` (epoch seconds, UTC);
     - `creditCardToken`;
-    - `moneiMode` from the order and `moneiAccountId` from the MONEI payment.
+    - `moneiMode` from the order, plus `moneiAccountId` and `moneiCustomerId` from the MONEI payment.
   - **`listForCheckout(customer)`:** the `MONEI_CARD` entries of the current mode and account.
+  - Sites sharing a customer list can use and revoke a card under its stored owner when the site's credentials match its account and mode.
 - **SFRA wallet changes:**
   - `server.append('Begin')` in `controllers/Checkout.js` adds `moneiSavedCards` from `listForCheckout` (task 13).
-  - `server.append('DeletePayment')` in `controllers/PaymentInstruments.js`: when the instrument being removed is `MONEI_CARD`, call `customers.deletePaymentMethod(entry, customerNo)` with the signed-in shopper's customer number. It is fail-open: the wallet entry is removed either way.
+  - `server.append('DeletePayment')` in `controllers/PaymentInstruments.js`: when the instrument being removed is `MONEI_CARD`, call `customers.deletePaymentMethod(entry)` for the signed-in shopper. It is fail-open: the wallet entry is removed either way.
   - `server.prepend('AddPayment')` and `server.prepend('SavePayment')` in the same controller: 404 when `CREDIT_CARD` is inactive and `MONEI_CARD` is active; otherwise `next()`.
 - **Contract v9** (the shared file, through the WooCommerce thread):
   - "SDK rules" is scoped to the PHP plugins.
@@ -922,10 +923,11 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
     - a second SUCCEEDED sync of the same payment adds no second entry;
     - a guest order with a token adds nothing;
     - a registered buyer whose instrument lacks `moneiSaveCard` adds nothing;
-    - `card.expiration` 2048544000 gives month 12, year 2034, plus brand, last4, `moneiMode` and `moneiAccountId`.
+    - a payment with no customer ID adds nothing;
+    - `card.expiration` 2048544000 gives month 12, year 2034, plus brand, last4, `moneiMode`, `moneiAccountId` and `moneiCustomerId`.
   - `listForCheckout` leaves out entries of another mode or account.
   - `Checkout-Begin` append: a registered buyer gets `moneiSavedCards`; a guest (no profile) gets an empty list and no error.
-  - `DeletePayment` of a MONEI card calls `deletePaymentMethod` with its own mode's key, and the entry is removed even when MONEI answers 500.
+  - Checkout and `DeletePayment` use the card's owner even with another MONEI customer mapped on the current site. Delete uses the card's mode key and removes the entry even when MONEI answers 500.
   - `SavePayment` POST: with `CREDIT_CARD` inactive and `MONEI_CARD` active, 404 and no wallet change; with `CREDIT_CARD` active, `next()`.
   - Bugs caught:
     - duplicate cards;

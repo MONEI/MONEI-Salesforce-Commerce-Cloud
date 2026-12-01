@@ -42,7 +42,7 @@ function cardBuyer() {
 function walletEntry(customer, { method = 'MONEI_CARD', mode = 'test', accountId = 'acct-test', token = true } = {}) {
   const entry = customer.profile.wallet.createPaymentInstrument(method);
   if (token) Transaction.wrap(() => entry.setCreditCardToken('wallet-fixture'));
-  Object.assign(entry.custom, { moneiMode: mode, moneiAccountId: accountId });
+  Object.assign(entry.custom, { moneiMode: mode, moneiAccountId: accountId, moneiCustomerId: 'card-owner' });
   return entry;
 }
 

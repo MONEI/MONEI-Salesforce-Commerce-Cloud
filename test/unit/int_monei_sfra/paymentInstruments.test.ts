@@ -28,7 +28,7 @@ function savedCard(mode = 'test', accountId = 'test-account') {
   Transaction.wrap(() => entry.setCreditCardToken('card-fixture'));
   Transaction.wrap(() => entry.setCreditCardType('visa'));
   Transaction.wrap(() => entry.setCreditCardNumber('************4406'));
-  Object.assign(entry.custom, { moneiMode: mode, moneiAccountId: accountId });
+  Object.assign(entry.custom, { moneiMode: mode, moneiAccountId: accountId, moneiCustomerId: 'card-owner' });
   return { buyer, entry, currentCustomer: { raw: buyer } };
 }
 
@@ -46,10 +46,11 @@ test('checkout gives a guest with no profile an empty saved-card list', () => {
   expect(runRoute(checkout, 'Begin', { currentCustomer }).viewData.moneiSavedCards).toEqual([]);
 });
 
-test('wallet deletion calls MONEI using the card’s mode and still removes it locally on HTTP 500', () => {
+test('wallet deletion uses the card’s customer ID and mode and still removes it locally on HTTP 500', () => {
   const { currentCustomer, buyer, entry } = savedCard('live', 'live-account');
+  entry.custom.moneiCustomerId = 'live-customer';
   const row = CustomObjectMgr.createCustomObject('MoneiCustomer', 'buyer_live-account_live');
-  Object.assign(row.custom, { moneiCustomerId: 'live-customer' });
+  row.custom.moneiCustomerId = 'current-site-customer';
   const exchange = vi.fn<(request: { method: string; url: string; headers: { Authorization: string } }) => { statusCode: number }>()
     .mockReturnValue({ statusCode: 500 });
   registry.mockService('monei.http', exchange);
@@ -68,8 +69,6 @@ test('wallet deletion calls MONEI using the card’s mode and still removes it l
 test('a remembered buyer who is not signed in cannot revoke a saved card at MONEI', () => {
   const { buyer, currentCustomer, entry } = savedCard();
   buyer.authenticated = false;
-  const row = CustomObjectMgr.createCustomObject('MoneiCustomer', 'buyer_test-account_test');
-  row.custom.moneiCustomerId = 'monei-customer';
   const exchange = vi.fn();
   registry.mockService('monei.http', exchange);
 

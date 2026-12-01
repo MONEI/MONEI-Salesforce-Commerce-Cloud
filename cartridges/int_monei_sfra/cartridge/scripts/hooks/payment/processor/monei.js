@@ -4,7 +4,8 @@ const OrderMgr = require('dw/order/OrderMgr');
 const Transaction = require('dw/system/Transaction');
 const Resource = require('dw/web/Resource');
 const checkout = require('*/cartridge/scripts/monei/checkout');
-const { isMoneiMethod, savedCardToken } = require('*/cartridge/scripts/monei/payload');
+const { isMoneiMethod } = require('*/cartridge/scripts/monei/payload');
+const { findForCheckout } = require('*/cartridge/scripts/monei/wallet');
 
 function Handle(basket, paymentInformation, paymentMethodID) {
     const info = paymentInformation || {};
@@ -18,7 +19,7 @@ function Handle(basket, paymentInformation, paymentMethodID) {
         const instrument = basket.createPaymentInstrument(paymentMethodID, basket.totalGrossPrice);
         const buyer = basket.customer;
         if (paymentMethodID === 'MONEI_CARD' && buyer && buyer.registered && buyer.authenticated) {
-            if (typeof info.moneiSavedCardUUID === 'string' && savedCardToken(buyer, info.moneiSavedCardUUID)) {
+            if (typeof info.moneiSavedCardUUID === 'string' && findForCheckout(buyer, info.moneiSavedCardUUID)) {
                 instrument.custom.moneiSavedCardUUID = info.moneiSavedCardUUID;
             }
             if (info.moneiSaveCard === true) instrument.custom.moneiSaveCard = true;

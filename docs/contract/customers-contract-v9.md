@@ -87,7 +87,7 @@ the keys of every MONEI payment method plus both keys of the Connect connection.
 |---|---|
 | `getOrCreateCustomerId(platformCustomerId, email, name, phone): ?string` | Returns the mapped ID for the current account + mode. With no mapping: create, store, return. On any failure: log, return `null`. |
 | `forgetCustomerId(platformCustomerId, staleCustomerId): void` | Removes the mapping for the current account + mode **only while it still holds `staleCustomerId`**. A newer ID that another request stored meanwhile is kept. |
-| `deletePaymentMethod(platformCustomerId, paymentToken): void` | Uses the current account and mode in PHP, and the wallet entry's account and mode in Salesforce. No mapping: no API call. Calls `deletePaymentMethod(customerId, paymentToken)`. It never removes the mapping, whatever the result. |
+| `deletePaymentMethod(platformCustomerId, paymentToken): void` | Uses the current account and mode in PHP. Salesforce uses the wallet entry's own customer ID, account and mode instead of a mapping. No customer ID: no API call. Calls `deletePaymentMethod(customerId, paymentToken)`. It never removes the mapping, whatever the result. |
 | `deleteCustomer(platformCustomerId): void` | **Every** mapping of the customer, for all accounts and modes. See below. |
 
 | Area | Salesforce |
@@ -97,15 +97,17 @@ the keys of every MONEI payment method plus both keys of the Connect connection.
 | Delete trigger | The daily site-scoped `MONEI-CustomerCleanup` job. |
 | Subscriptions | No subscriptions. `deleteCustomer` step 0 and test 13 do not apply. |
 | Add card | Buyers save cards during checkout. There is no standalone zero-amount add-card payment. |
-| Stale-customer retry | The retry also omits `generatePaymentToken`. |
+| Stale-customer retry | The retry also omits `generatePaymentToken`. When the stale ID came from a saved card, it also omits `paymentToken`, because deleting a customer invalidates its cards. |
 
 The Salesforce `customers` service takes `getOrCreateCustomerId(profile, order)`.
-For a wallet delete, `deletePaymentMethod(entry, customerNo)` uses the
-account and mode stored on the wallet entry to find the shopper's mapping. It
-uses the token from that entry and calls MONEI only when the site's key for
-that mode belongs to the entry's account. A missing matching key is logged at
-error level when the mapping exists. The local wallet entry is removed
-regardless of the remote result.
+A saved wallet entry stores the MONEI customer ID that owns its token, next to
+its account and mode; checkout offers only entries with that ID, and a payment
+with a saved card sends the entry's customer ID. For a wallet delete,
+`deletePaymentMethod(entry)` uses the customer ID, account, mode and token
+stored on the entry, not a mapping, so sites that share a customer list revoke
+a card under its owner. It calls MONEI only when the site's key for that mode
+belongs to the entry's account; a missing matching key is logged at error
+level. The local wallet entry is removed regardless of the remote result.
 
 `deleteCustomer`, for each mapping row of the customer:
 
@@ -222,7 +224,7 @@ at **error** level, never at warning.
   - `deleteCustomer` can only match rows whose account has a key in the scope where the delete runs. Other rows are logged at error level with their MONEI customer ID.
 - Neither case is fixed in v8: it needs credentials for every scope, or the scope stored with each token, for a rare setup. A plugin may raise it again with a real merchant case.
 - Sylius: `deleteCustomer` can only match rows whose account and mode still have a key in a MONEI payment method or the Connect connection at delete time. A row of a payment method that was removed or moved to another account is logged at error level with its MONEI customer ID.
-- Salesforce: mappings are site-scoped. Cleanup runs on each site and keeps rows without matching site credentials for the row's account and mode. Wallet entries record their original account and mode, so a mode switch alone does not prevent a remote card delete.
+- Salesforce: mappings are site-scoped. Cleanup runs on each site and keeps rows without matching site credentials for the row's account and mode. Wallet entries record their owner's customer ID, account and mode, so neither a mode switch nor another site sharing the customer list prevents a remote card delete.
 - Medusa (`medusa-payment-monei`), outside this contract's scope, checks stale customers with `customers.get` before it creates the payment. A 404 from that lookup leads to a create without `customerId`. Aligning Medusa with the create-payment 404 retry is follow-up work.
 
 ## Triggers

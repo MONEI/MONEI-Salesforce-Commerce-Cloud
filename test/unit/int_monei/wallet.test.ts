@@ -19,6 +19,7 @@ const payment = {
   amount: 1235,
   currency: 'EUR',
   accountId: 'payment-account',
+  customerId: 'card-owner',
   livemode: false,
   paymentToken: 'card-fixture',
   paymentMethod: { card: { brand: 'visa', last4: '4406', expiration: 2048544000 } },
@@ -45,7 +46,7 @@ function createOrder(buyer?: ReturnType<typeof CustomerMgr.createCustomer>, save
   return order;
 }
 
-test('placing a tokenized order writes the masked card with the UTC expiry and payment account', () => {
+test('placing a tokenized order writes the masked card with the UTC expiry and its MONEI owner', () => {
   const buyer = CustomerMgr.createCustomer('buyer');
   const order = createOrder(buyer);
   buyer.authenticated = false;
@@ -65,7 +66,7 @@ test('placing a tokenized order writes the masked card with the UTC expiry and p
     creditCardNumberLastDigits: '4406',
     creditCardExpirationMonth: 12,
     creditCardExpirationYear: 2034,
-    custom: { moneiMode: 'test', moneiAccountId: 'payment-account' },
+    custom: { moneiMode: 'test', moneiAccountId: 'payment-account', moneiCustomerId: 'card-owner' },
   });
   expect(entries[0].creditCardToken).toBe('card-fixture');
 });
@@ -101,6 +102,7 @@ test('a token is not saved without the registered buyer’s consent', () => {
 
 test.each([
   ['missing account ID', { accountId: undefined }],
+  ['missing customer ID', { customerId: undefined }],
   ['invalid last four digits', { paymentMethod: { card: { ...payment.paymentMethod.card, last4: '406' } } }],
   ['invalid expiry', { paymentMethod: { card: { ...payment.paymentMethod.card, expiration: 'invalid' } } }],
 ])('a payment with %s cannot create a wallet entry', (_label, overrides) => {
@@ -179,7 +181,7 @@ test('checkout excludes cards saved for another mode or account', () => {
     const entry = wallet.createPaymentInstrument('MONEI_CARD');
     Transaction.wrap(() => entry.setCreditCardToken(`fixture-${brand}`));
     Transaction.wrap(() => entry.setCreditCardType(brand));
-    Object.assign(entry.custom, { moneiMode: mode, moneiAccountId: accountId });
+    Object.assign(entry.custom, { moneiMode: mode, moneiAccountId: accountId, moneiCustomerId: 'card-owner' });
   }
 
   expect(listForCheckout(buyer).map((entry: { creditCardType: string }) => entry.creditCardType)).toEqual(['visa']);

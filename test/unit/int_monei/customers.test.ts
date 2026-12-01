@@ -81,6 +81,14 @@ function walletEntry(mode = 'test') {
   return entry;
 }
 
+function savedCardOrder() {
+  const entry = walletEntry();
+  entry.custom.moneiCustomerId = 'origin-customer';
+  const checkout = orderFor(CustomerMgr.getCustomerByCustomerNumber('buyer'));
+  checkout.instrument.custom.moneiSavedCardUUID = entry.UUID;
+  return checkout;
+}
+
 test('a guest payment does not create an orphan MONEI customer', () => {
   const exchange = send(payment);
   const { pay } = orderFor();
@@ -98,6 +106,16 @@ test('a returning buyer does not create another MONEI customer when switching pa
   expect(pay()).toEqual({ error: false });
   expect(argumentsOf(exchange)).toEqual([['POST', '/payments', 'fixture-test']]);
   expect(paymentBody(exchange)).toMatchObject({ customerId: 'already-linked', allowedPaymentMethods: ['bizum'] });
+});
+
+test('checkout sends a shared wallet card with its owner even when this site maps the shopper to another customer', () => {
+  seedMapping('current-site-customer');
+  const exchange = send(payment);
+  const { pay } = savedCardOrder();
+
+  expect(pay()).toEqual({ error: false });
+  expect(argumentsOf(exchange)).toEqual([['POST', '/payments', 'fixture-test']]);
+  expect(paymentBody(exchange)).toMatchObject({ customerId: 'origin-customer', paymentToken: 'test-card-reference' });
 });
 
 test('a thrown customer API error does not block checkout or store an empty customer ID', () => {
@@ -140,27 +158,13 @@ test('a customer already absent at MONEI does not leave a stale mapping or repor
   expect(Logger.entries).toEqual([expect.objectContaining({ level: 'debug', message: '[MONEI Customers] Customer gone already absent (account account, mode test)' })]);
 });
 
-test('a removed legacy card keeps its buyer mapping and uses the wallet entry’s mode', () => {
-  const entry = walletEntry('live');
-  seedMapping('test-customer');
-  seedMapping('live-customer', 'live');
-  const exchange = send(() => ({ statusCode: 404 }));
-
-  deletePaymentMethod(entry, 'buyer');
-
-  expect(argumentsOf(exchange)).toEqual([['DELETE', '/customers/live-customer/payment-methods/test-card-reference', 'fixture-live']]);
-  expect(mapping('buyer_account_live')).toBe('live-customer');
-  expect(Logger.entries).toEqual([expect.objectContaining({ level: 'debug', message: expect.stringContaining('live-customer (account account, mode live, HTTP 404)') })]);
-});
-
-test.each([[409, 'warn'], [500, 'error']])('a card HTTP %i refusal keeps the mapping and is reported at %s level', (statusCode, level) => {
+test.each([[409, 'warn'], [500, 'error']])('a card HTTP %i refusal is reported at %s level', (statusCode, level) => {
   const entry = walletEntry();
-  seedMapping('linked');
+  entry.custom.moneiCustomerId = 'linked';
   send(() => ({ statusCode }));
 
-  deletePaymentMethod(entry, 'buyer');
+  deletePaymentMethod(entry);
 
-  expect(mapping()).toBe('linked');
   expect(Logger.entries).toEqual([expect.objectContaining({ level, message: expect.stringContaining('linked (account account, mode test') })]);
 });
 
@@ -213,6 +217,19 @@ test('a deleted MONEI customer cannot strand checkout or ask the retry to save a
   expect(paymentBody(exchange, 1)).not.toHaveProperty('customerId');
   expect(paymentBody(exchange, 1)).not.toHaveProperty('generatePaymentToken');
   expect(mapping()).toBeUndefined();
+});
+
+test('the stale owner of a shared card drops its token on retry and keeps this site’s different mapping', () => {
+  seedMapping('current-site-customer');
+  const exchange = send(payment).mockReturnValueOnce(missingCustomer());
+  const { instrument, pay } = savedCardOrder();
+
+  expect(pay()).toEqual({ error: false });
+  expect(argumentsOf(exchange)).toEqual([['POST', '/payments', 'fixture-test'], ['POST', '/payments', 'fixture-test']]);
+  expect(paymentBody(exchange, 1)).not.toHaveProperty('customerId');
+  expect(paymentBody(exchange, 1)).not.toHaveProperty('paymentToken');
+  expect(instrument.custom.moneiSavedCardUUID).toBeNull();
+  expect(mapping()).toBe('current-site-customer');
 });
 
 test('a stale customer response does not erase a mapping already replaced by another checkout', () => {
@@ -298,7 +315,7 @@ test('deleting a card for an unlinked buyer never calls MONEI with an empty cust
   const entry = walletEntry();
   const exchange = send(() => ({ statusCode: 204 }));
 
-  deletePaymentMethod(entry, 'buyer');
+  deletePaymentMethod(entry);
 
   expect(exchange).not.toHaveBeenCalled();
 });

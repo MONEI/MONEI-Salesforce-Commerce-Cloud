@@ -64,12 +64,18 @@ function authorize(order, instrument, request) {
         return { error: true };
     }
 
+    const savedCardCustomerId = body.customerId;
     const customerNo = payload.linkCustomer(order, body);
     let result = api.createPayment(credentials.apiKey, body);
     if (!result.ok && body.customerId && result.status === 404 && result.message === 'Customer not found') {
         customers.forgetCustomerId(customerNo, body.customerId, mode);
         delete body.customerId;
         delete body.generatePaymentToken;
+        if (savedCardCustomerId) {
+            // Deleting a MONEI customer also invalidates their saved cards.
+            delete body.paymentToken;
+            Transaction.wrap(() => { instrument.custom.moneiSavedCardUUID = null; });
+        }
         result = api.createPayment(credentials.apiKey, body);
     }
     if (!result.ok) {

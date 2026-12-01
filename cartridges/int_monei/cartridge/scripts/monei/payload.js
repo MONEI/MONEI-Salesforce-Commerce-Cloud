@@ -4,7 +4,7 @@ const Site = require('dw/system/Site');
 const Currency = require('dw/util/Currency');
 const URLUtils = require('dw/web/URLUtils');
 const config = require('./config');
-const { listForCheckout } = require('./wallet');
+const { findForCheckout } = require('./wallet');
 const customers = require('./customers');
 const log = require('./log');
 
@@ -62,12 +62,6 @@ function addressDetails(address, email) {
             state: address.stateCode,
         }),
     });
-}
-
-function savedCardToken(buyer, uuid, mode) {
-    if (!uuid) return undefined;
-    const card = listForCheckout(buyer, mode).find((entry) => entry.UUID === uuid);
-    return card && card.creditCardToken;
 }
 
 function orderIdFor(order) {
@@ -134,8 +128,11 @@ function build(order, request) {
     if (method === 'MONEI_CARD' && buyer && buyer.registered && buyer.authenticated) {
         const uuid = instrument.custom.moneiSavedCardUUID;
         if (uuid) {
-            const token = savedCardToken(buyer, uuid, order.custom.moneiMode || config.mode());
-            if (token) payload.paymentToken = token;
+            const card = findForCheckout(buyer, uuid, order.custom.moneiMode || config.mode());
+            if (card) {
+                payload.paymentToken = card.creditCardToken;
+                payload.customerId = card.custom.moneiCustomerId;
+            }
         } else if (instrument.custom.moneiSaveCard) {
             payload.generatePaymentToken = true;
         }
@@ -150,7 +147,7 @@ function linkCustomer(order, body) {
         if (buyer && buyer.registered && buyer.authenticated && buyer.profile) {
             const profile = buyer.profile;
             const customerNo = profile.customerNo;
-            const id = customers.getOrCreateCustomerId(profile, order);
+            const id = body.customerId || customers.getOrCreateCustomerId(profile, order);
             if (id) {
                 body.customerId = id;
                 return customerNo;
@@ -163,4 +160,4 @@ function linkCustomer(order, body) {
     return null;
 }
 
-module.exports = { build, isMoneiMethod, moneiInstrument, language, linkCustomer, savedCardToken };
+module.exports = { build, isMoneiMethod, moneiInstrument, language, linkCustomer };

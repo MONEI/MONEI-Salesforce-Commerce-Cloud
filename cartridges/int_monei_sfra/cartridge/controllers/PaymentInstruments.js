@@ -12,7 +12,7 @@ server.append('DeletePayment', function (req, res, next) {
     if (uuid && buyer && buyer.authenticated && buyer.profile) {
         // SFRA removes the entry in route:BeforeComplete, after this append.
         const entry = buyer.profile.wallet.getPaymentInstruments('MONEI_CARD').toArray().find((item) => item.UUID === uuid);
-        if (entry) customers.deletePaymentMethod(entry, buyer.profile.customerNo);
+        if (entry) customers.deletePaymentMethod(entry);
     }
     return next();
 });
