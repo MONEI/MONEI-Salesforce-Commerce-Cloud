@@ -1063,7 +1063,7 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
 
 *Each item needs the user's OK or systems outside this repo. No checkboxes.*
 
-- **Release (user OK for each step):** merge the PR; run `pnpm build`; tag `v2.0.0-beta.1`; publish a GitHub release with a zip of the built `cartridges/` plus `metadata/`. `v2.0.0` waits for `docs/plans/20261130-salesforce-monei-v2-sfra-e2e.md`.
+- **Release (user OK for each step):** merge the PR; run `pnpm build`; tag `v2.0.0-beta.1`; publish a GitHub release with a zip of the built `cartridges/` plus `metadata/`. `v2.0.0` waits for `docs/plans/20261130-salesforce-monei-v2-sfra-e2e.md`. Done 2026-12-01: https://github.com/MONEI/MONEI-Salesforce-Commerce-Cloud/pull/26 merged as 33117d5; pre-release https://github.com/MONEI/MONEI-Salesforce-Commerce-Cloud/releases/tag/v2.0.0-beta.1 with `monei-salesforce-2.0.0-beta.1.zip`.
 - **Customers contract v10:** approved 2026-12-01; send later changes to the integration plugins plan thread, which owns the contract.
 - **Docs (MONEI docs repo, user OK before prod):** rewrite `docs.monei.com/e-commerce/salesforce/` and its Spanish twin, marked beta.
 - **Medusa (user OK):** open an issue in `medusa-payment-monei` to align its stale-customer handling with the Customers contract. The card provider calls `customers.get` before creating the payment and omits `customerId` when that lookup returns 404. The contract handles HTTP 404 with `Customer not found` from create-payment by clearing the stale mapping and retrying once.
