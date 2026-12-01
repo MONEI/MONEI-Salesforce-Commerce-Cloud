@@ -1,21 +1,48 @@
-<isif condition="${!empty(pdict.monei)}">
-    <input type="hidden" name="monei_id" value="${pdict.monei.prefs.accountId}">
-    <input type="hidden" name="monei_lang" value="${pdict.monei.locale}">
-    <input type="hidden" name="monei_dataEndpoint" value="${pdict.monei.dataEndpoint}">
-    <input type="hidden" name="monei_createOrderEndpoint" value="${pdict.monei.createOrderEndpoint}">
-    <input type="hidden" name="monei_placeOrderEndpoint" value="${pdict.monei.placeOrderEndpoint}">
-    <input type="hidden" name="monei_failOrderEndpoint" value="${pdict.monei.failOrderEndpoint}">
-    <input type="hidden" name="monei_cartEndpoint" value="${pdict.monei.cartEndpoint}">
+<isset name="moneiPayload" value="${require('*/cartridge/scripts/monei/payload')}" scope="page" />
+<isset name="moneiHasNativeCard" value="${false}" scope="page" />
+<isset name="moneiHasTab" value="${false}" scope="page" />
+
+<isif condition="${pdict.moneiError}">
+    <div class="alert alert-danger" role="alert">${Resource.msg(pdict.moneiError, 'monei', null)}</div>
 </isif>
 
 <isloop items="${pdict.order.billing.payment.applicablePaymentMethods}" var="paymentOption">
-    <isif condition="${paymentOption.ID === 'MONEI_CARD'}">
-        <isinclude template="checkout/billing/paymentOptions/monei/moneiCardContent" />
-    </isif>
-    <isif condition="${paymentOption.ID === 'MONEI_BIZUM'}">
-        <isinclude template="checkout/billing/paymentOptions/monei/moneiBizumContent" />
-    </isif>
     <isif condition="${paymentOption.ID === 'CREDIT_CARD'}">
+        <isset name="moneiHasNativeCard" value="${true}" scope="page" />
         <isinclude template="checkout/billing/paymentOptions/creditCardContent" />
+    <iselseif condition="${moneiPayload.isMoneiMethod(paymentOption.ID)}" />
+        <isset name="moneiHasTab" value="${true}" scope="page" />
+        <div class="tab-pane ${paymentOption.ID}-content" id="${paymentOption.ID}-content" role="tabpanel">
+            <fieldset class="payment-form-fields">
+                <input type="hidden" name="${pdict.forms.billingForm.paymentMethod.htmlName}" value="${paymentOption.ID}" />
+                <input type="hidden" name="moneiMethod" value="${paymentOption.ID}" />
+                <isif condition="${paymentOption.ID === 'MONEI_CARD' && pdict.customer.registeredUser}">
+                    <isif condition="${pdict.moneiSavedCards && pdict.moneiSavedCards.length}">
+                        <div class="form-group">
+                            <label for="monei-saved-card">${Resource.msg('payment.card.choice', 'monei', null)}</label>
+                            <select class="form-control" name="moneiSavedCardUUID" id="monei-saved-card">
+                                <option value="">${Resource.msg('payment.card.new', 'monei', null)}</option>
+                                <isloop items="${pdict.moneiSavedCards}" var="card">
+                                    <option value="<isprint value="${card.UUID}" encoding="htmldoublequote"/>">
+                                        <isprint value="${card.creditCardType + ' •••• ' + card.creditCardNumberLastDigits}" encoding="htmlcontent" />
+                                    </option>
+                                </isloop>
+                            </select>
+                        </div>
+                    </isif>
+                    <label><input type="checkbox" name="moneiSaveCard" /> ${Resource.msg('payment.card.save', 'monei', null)}</label>
+                </isif>
+            </fieldset>
+        </div>
     </isif>
 </isloop>
+
+<isif condition="${moneiHasTab}">
+    <isscript>
+        require('*/cartridge/scripts/assets').addJs('/js/moneiCheckout.js');
+    </isscript>
+    <isif condition="${!moneiHasNativeCard}">
+        <iscomment>SFRA initializes and clears its card-number formatter even when the native card method is disabled.</iscomment>
+        <input type="text" class="cardNumber" id="cardNumber" name="${pdict.forms.billingForm.creditCardFields.cardNumber.htmlName}" hidden />
+    </isif>
+</isif>

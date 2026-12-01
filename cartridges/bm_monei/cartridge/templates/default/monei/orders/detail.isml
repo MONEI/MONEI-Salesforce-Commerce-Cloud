@@ -1,0 +1,47 @@
+<iscontent type="text/html" charset="UTF-8"/>
+<isdecorate template="application/MenuFrame">
+    <p><a href="${URLUtils.url('MoneiOrders-Search')}">${Resource.msg('orders.back', 'monei_bm', null)}</a></p>
+    <h1>${Resource.msg('orders.orderNo', 'monei_bm', null)} <isprint value="${pdict.orderNo}" encoding="htmlcontent"/></h1>
+
+    <isif condition="${pdict.notice}">
+        <p role="${pdict.ok ? 'status' : 'alert'}"><isprint value="${pdict.notice}" encoding="htmlcontent"/></p>
+    </isif>
+
+    <isif condition="${pdict.payment}">
+        <dl>
+            <dt>${Resource.msg('orders.status', 'monei_bm', null)}</dt>
+            <dd><isprint value="${pdict.payment.status}" encoding="htmlcontent"/></dd>
+            <dt>${Resource.msg('orders.amount', 'monei_bm', null)}</dt>
+            <dd><isprint value="${dw.util.StringUtils.formatMoney(pdict.payment.amount)}" encoding="htmlcontent"/></dd>
+            <dt>${Resource.msg('orders.refunded', 'monei_bm', null)}</dt>
+            <dd><isprint value="${dw.util.StringUtils.formatMoney(pdict.payment.refunded)}" encoding="htmlcontent"/></dd>
+            <dt>${Resource.msg('orders.method', 'monei_bm', null)}</dt>
+            <dd><isprint value="${pdict.payment.method}" encoding="htmlcontent"/></dd>
+            <dt>${Resource.msg('orders.mode', 'monei_bm', null)}</dt>
+            <dd><isprint value="${pdict.payment.mode}" encoding="htmlcontent"/></dd>
+        </dl>
+
+        <isif condition="${pdict.canCancel}">
+            <form method="post" action="${URLUtils.url('MoneiOrders-Cancel')}">
+                <input type="hidden" name="orderNo" value="<isprint value="${pdict.orderNo}" encoding="htmldoublequote"/>"/>
+                <input type="hidden" name="${pdict.csrfName}" value="<isprint value="${pdict.csrfToken}" encoding="htmldoublequote"/>"/>
+                <isif condition="${pdict.canCapture}">
+                    <button type="submit" class="button" formaction="${URLUtils.url('MoneiOrders-Capture')}">${Resource.msg('orders.capture', 'monei_bm', null)}</button>
+                </isif>
+                <button type="submit" class="button">${Resource.msg('orders.cancel', 'monei_bm', null)}</button>
+            </form>
+        </isif>
+
+        <isif condition="${pdict.canRefund}">
+            <form method="post" action="${URLUtils.url('MoneiOrders-Refund')}">
+                <input type="hidden" name="orderNo" value="<isprint value="${pdict.orderNo}" encoding="htmldoublequote"/>"/>
+                <input type="hidden" name="${pdict.csrfName}" value="<isprint value="${pdict.csrfToken}" encoding="htmldoublequote"/>"/>
+                <label for="monei-refund-amount">${Resource.msg('orders.refundAmount', 'monei_bm', null)} (${pdict.payment.amount.currencyCode})</label>
+                <input id="monei-refund-amount" name="amount" type="number" min="0.01" step="0.01" max="${pdict.refundLimit}" required/>
+                <button type="submit" class="button">${Resource.msg('orders.refund', 'monei_bm', null)}</button>
+            </form>
+        </isif>
+    <iselse/>
+        <p>${Resource.msg('operation.unavailable', 'monei_bm', null)}</p>
+    </isif>
+</isdecorate>

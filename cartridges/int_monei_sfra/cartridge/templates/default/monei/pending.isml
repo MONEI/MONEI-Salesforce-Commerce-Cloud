@@ -1,0 +1,7 @@
+<isdecorate template="common/layout/page">
+    <main class="container my-4">
+        <h1>${Resource.msg('payment.pending.title', 'monei', null)}</h1>
+        <p>${Resource.msgf('payment.pending.order', 'monei', null, pdict.orderNo)}</p>
+        <p>${Resource.msg('payment.pending.message', 'monei', null)}</p>
+    </main>
+</isdecorate>

@@ -1,0 +1,94 @@
+name: Harness E2E
+
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+  workflow_call:
+    secrets:
+      MONEI_TEST_API_KEY:
+        required: false
+      MONEI_TEST_ACCOUNT_ID:
+        required: false
+
+permissions:
+  contents: read
+
+# Use the same group when called by CI and when running directly.
+concurrency:
+  group: monei-sandbox-e2e
+  cancel-in-progress: false
+  queue: max
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Require the MONEI test key
+        env:
+          MONEI_TEST_API_KEY: ${{ secrets.MONEI_TEST_API_KEY }}
+        run: |
+          if [[ -z "$MONEI_TEST_API_KEY" ]]; then
+            echo '::error::Set the MONEI_TEST_API_KEY repository secret to run the harness against MONEI.'
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright browsers
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Install cloudflared for the harness
+        run: docker pull cloudflare/cloudflared:2026.10.7
+
+      # e2e:start builds the cartridge before it opens the tunnel and starts the harness.
+      - name: Build and start the harness
+        id: start
+        shell: bash
+        env:
+          MONEI_TEST_API_KEY: ${{ secrets.MONEI_TEST_API_KEY }}
+          MONEI_TEST_ACCOUNT_ID: ${{ secrets.MONEI_TEST_ACCOUNT_ID }}
+        run: |
+          pnpm e2e:start 2>&1 | sed -E 's/[a-z0-9-]+\.trycloudflare\.com/[tunnel host]/g'
+          source e2e/.generated/tunnel.env
+          source e2e/.generated/control.env
+          printf '::add-mask::%s\n' "$SFCC_HARNESS_TUNNEL_URL" "${SFCC_HARNESS_TUNNEL_URL#https://}" "$SFCC_HARNESS_TOKEN"
+
+      - name: Run Playwright
+        env:
+          MONEI_TEST_API_KEY: ${{ secrets.MONEI_TEST_API_KEY }}
+          MONEI_TEST_ACCOUNT_ID: ${{ secrets.MONEI_TEST_ACCOUNT_ID }}
+        run: pnpm e2e
+
+      - name: Stop the harness
+        id: stop
+        if: ${{ always() && steps.start.outcome != 'skipped' }}
+        run: pnpm e2e:stop
+
+      # Playwright opts payment specs out of traces. Stop the tunnel before uploading artifacts.
+      - name: Upload the report and any retained traces
+        if: ${{ !cancelled() && steps.stop.outcome == 'success' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: harness-playwright-report
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          retention-days: 7
+          if-no-files-found: ignore

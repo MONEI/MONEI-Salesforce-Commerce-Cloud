@@ -1,22 +1,19 @@
 'use strict';
 
-var server = require('server');
+const server = require('server');
+const URLRedirectMgr = require('dw/web/URLRedirectMgr');
+const applePayDomainAssociation = require('*/cartridge/scripts/monei/applePayDomainAssociation');
+
 server.extend(module.superModule);
 
 server.prepend('Start', function (req, res, next) {
-    var URLRedirectMgr = require('dw/web/URLRedirectMgr');
-    var origin = URLRedirectMgr.redirectOrigin;
-
-    if (origin.indexOf('apple-developer-merchantid-domain') > -1) {
-        var merchantidDomainVerificationPref = dw.system.Site.getCurrent().getCustomPreferenceValue('MONEI_Applepay_Verification');
-        if (!empty(merchantidDomainVerificationPref)) {
-            res.setContentType('text/plain');
-            res.print(merchantidDomainVerificationPref);
-            this.emit('route:Complete', req, res);
-        }
-    } else {
-        next();
+    if (URLRedirectMgr.getRedirectOrigin() !== '/.well-known/apple-developer-merchantid-domain-association') {
+        return next();
     }
+
+    response.setStatus(200);
+    response.setContentType('text/plain');
+    response.getWriter().print(applePayDomainAssociation);
 });
 
 module.exports = server.exports();

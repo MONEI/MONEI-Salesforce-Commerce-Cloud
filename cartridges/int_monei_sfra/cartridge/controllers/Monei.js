@@ -1,139 +1,91 @@
 'use strict';
 
-var Locale = require('dw/util/Locale');
-var OrderMgr = require('dw/order/OrderMgr');
-var moneiHelper = require('*/cartridge/scripts/helpers/moneiHelper');
-var moneiOrderHelper = require('*/cartridge/scripts/helpers/moneiOrderHelper');
-var URLUtils = require('dw/web/URLUtils');
-var Resource = require('dw/web/Resource');
-var server = require('server');
+const server = require('server');
+const OrderMgr = require('dw/order/OrderMgr');
+const URLUtils = require('dw/web/URLUtils');
+const checkout = require('*/cartridge/scripts/monei/checkout');
+const config = require('*/cartridge/scripts/monei/config');
+const notify = require('*/cartridge/scripts/monei/notify');
+const { language, moneiInstrument } = require('*/cartridge/scripts/monei/payload');
+const { fetchPayment, matchesOrder } = require('*/cartridge/scripts/monei/sync');
+const moneiOrders = require('*/cartridge/scripts/moneiOrders');
 
-server.post('orderData', function (req, res, next) {
-    var BasketMgr = require('dw/order/BasketMgr');
-    var OrderModel = require('*/cartridge/models/order');
-
-    var currentLocale = Locale.getLocale(req.locale.id);
-
-    var currentBasket = BasketMgr.getCurrentBasket();
-    var orderModel = new OrderModel(
-        currentBasket,
-        {
-            countryCode: currentLocale.country,
-            containerView: 'basket'
-        }
-    );
-
-    res.json({
-        order: orderModel
-    });
-
-    next();
-});
-
-server.post('createOrder', function (req, res, next) {
-    var BasketMgr = require('dw/order/BasketMgr');
-    var currentBasket = BasketMgr.getCurrentBasket();
-    var result = {
-        error: true,
-        orderId: null
-    };
-
-    result = moneiOrderHelper.createOrder(req, currentBasket);
-
-    res.json({
-        error: result.error,
-        errorRedirectUrl: result.errorStage ? result.errorStage : null,
-        errorMessage: result.errorMessage ? result.errorMessage : null,
-        orderId: result.orderId,
-        orderMoneiToken: result.orderMoneiToken ? result.orderMoneiToken : null,
-        orderMoneiPaymentId: result.orderMoneiPaymentId ? result.orderMoneiPaymentId : null,
-        orderMoneiCreditCardHolder: result.orderMoneiCreditCardHolder ? result.orderMoneiCreditCardHolder : null
-    });
-
-    next();
-});
-
-server.post('placeOrder', function (req, res, next) {
-    var addressHelpers = require('*/cartridge/scripts/helpers/addressHelpers');
-    var orderId = req.form.orderId;
-    var result = {
-        error: true,
-        orderId: orderId
-    };
-
-    var order = OrderMgr.getOrder(orderId);
-    if (order) {
-        var currentLocale = Locale.getLocale(req.locale.id);
-        if (req.currentCustomer.addressBook) {
-            var allAddresses = addressHelpers.gatherShippingAddresses(order);
-            allAddresses.forEach(function (address) {
-                if (!addressHelpers.checkIfAddressStored(address, req.currentCustomer.addressBook.addresses)) {
-                    addressHelpers.saveAddress(address, req.currentCustomer, addressHelpers.generateAddressName(address));
-                }
-            });
-        }
-
-        result = moneiOrderHelper.placeOrder(order, currentLocale, req.form.paymentResult ? req.form.paymentResult : null, true);
+server.use('Pay', server.middleware.https, function (req, res, next) {
+    const posted = req.httpMethod === 'POST';
+    if (!posted && req.httpMethod !== 'GET') {
+        res.setStatusCode(405);
+        res.json({});
+        return next();
     }
 
-    res.json({
-        error: result.error,
-        orderId: order ? order.orderNo : orderId,
-        orderToken: order ? order.orderToken : null,
-        continueUrl: URLUtils.url('Order-Confirm').toString()
-    });
+    const orderID = posted ? req.form.orderID : req.querystring.orderID;
+    const pair = moneiOrders.find(orderID);
+    const order = pair && (!posted || req.form.orderToken === pair.orderToken)
+        && OrderMgr.getOrder(pair.orderNo, pair.orderToken);
+    if (!order) {
+        res.setStatusCode(404);
+        res.json({});
+        return next();
+    }
 
-    next();
+    const instrument = moneiInstrument(order);
+    const paymentId = instrument && instrument.paymentTransaction.transactionID;
+    const payment = fetchPayment(order, paymentId);
+    if (!payment || !matchesOrder(order, payment, paymentId)) {
+        res.render('monei/pending', { orderNo: order.orderNo });
+        return next();
+    }
+
+    const returnUrl = URLUtils.https('Monei-Return', 'orderID', order.orderNo);
+    const action = payment.nextAction;
+    const method = instrument.paymentMethod;
+    if (action && action.type === 'CONFIRM' && config.isOnsite(method)) {
+        res.render('monei/pay', {
+            paymentId,
+            method,
+            language: language(req.locale.id) || 'en',
+            transactionType: order.custom.moneiTransactionType,
+            returnUrl: returnUrl.toString(),
+        });
+    } else {
+        res.redirect((action && action.redirectUrl) || returnUrl);
+    }
+    return next();
 });
 
-server.post('failOrder', function (req, res, next) {
-    var BasketMgr = require('dw/order/BasketMgr');
-    var result = {
-        error: true,
-        orderId: req.form.orderId,
-        restoreBasket: req.form.restoreBasket ? req.form.restoreBasket : false
-    };
+server.get('Return', server.middleware.https, function (req, res, next) {
+    const pair = moneiOrders.find(req.querystring.orderID);
+    const order = pair && OrderMgr.getOrder(pair.orderNo, pair.orderToken);
+    if (!order) {
+        res.render('monei/neutral');
+        return next();
+    }
 
-    var order = OrderMgr.getOrder(req.form.orderId);
-    if (order) {
-        result = moneiOrderHelper.cancelOrFailOrder(order);
-        if (!result) {
-            var Transaction = require('dw/system/Transaction');
-            session.custom.moneiErrorMessage = Resource.msg('error.technical', 'checkout', null);
-            session.custom.moneiErrorStatusCode = req.form.statusCode ? req.form.statusCode : '';
-            if (req.form.statusCode) {
-                session.custom.moneiErrorStatusMessage = Resource.msg('label.statuscode.' + req.form.statusCode, 'moneistatuscodes', null);
-            } else {
-                session.custom.moneiErrorStatusMessage = req.form.statusMessage ? req.form.statusMessage : '';
-            }
-
-            Transaction.wrap(function () {
-                BasketMgr.createBasketFromOrder(order);
-            });
+    const result = checkout.returnOutcome(order);
+    if (result.outcome === 'placed') {
+        res.render('monei/confirmRedirect', {
+            orderID: order.orderNo,
+            orderToken: order.orderToken,
+            confirmUrl: URLUtils.https('Order-Confirm').toString(),
+        });
+    } else if (result.outcome === 'failed') {
+        if (result.basketReopened) {
+            session.privacy.moneiError = 'error.payment.failed';
+            res.redirect(URLUtils.url('Checkout-Begin', 'stage', 'payment'));
+        } else {
+            res.render('monei/failed');
         }
+    } else {
+        res.render('monei/pending', { orderNo: order.orderNo });
     }
-
-    res.json({
-        error: result,
-        redirectUrl: URLUtils.url('Checkout-Begin', 'showMoneiError', true, 'stage', 'payment').toString()
-    });
-
-    next();
+    return next();
 });
 
-server.post('Callback', function (req, res, next) {
-    var currentLocale = Locale.getLocale(req.locale.id);
-    var result = moneiHelper.verifySignature(req.body, req.httpHeaders['monei-signature']);
-
-    if (result && !result.error) {
-        moneiOrderHelper.updateNotifiedOrder(result, currentLocale);
-    }
-
-    res.json({
-        error: result && result.error ? result.error : true
-    });
-
-    next();
+server.post('Notify', server.middleware.https, function (req, res, next) {
+    const result = notify.handle(request.httpParameterMap.requestBodyAsString, req.httpHeaders['monei-signature']);
+    res.setStatusCode(result.status);
+    res.json({});
+    return next();
 });
 
 module.exports = server.exports();

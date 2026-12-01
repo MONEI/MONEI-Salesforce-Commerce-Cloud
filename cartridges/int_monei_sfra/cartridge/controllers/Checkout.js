@@ -1,27 +1,25 @@
 'use strict';
 
-var moneiHelper = require('*/cartridge/scripts/helpers/moneiHelper');
-var server = require('server');
+const server = require('server');
+const wallet = require('*/cartridge/scripts/monei/wallet');
 
 server.extend(module.superModule);
 
 server.append('Begin', function (req, res, next) {
-    var URLUtils = require('dw/web/URLUtils');
-    var viewData = res.getViewData();
+    const buyer = req.currentCustomer && req.currentCustomer.raw;
+    const cards = wallet.listForCheckout(buyer).map((entry) => ({
+        UUID: entry.UUID,
+        creditCardType: entry.creditCardType,
+        creditCardNumberLastDigits: entry.creditCardNumberLastDigits,
+    }));
+    res.setViewData({ moneiSavedCards: cards });
 
-    viewData.monei = {
-        prefs: moneiHelper.getPreferences(),
-        data: moneiHelper.getOrderData(viewData.order),
-        locale: moneiHelper.getCurrentLanguage(req.locale),
-        dataEndpoint: URLUtils.url('Monei-orderData').toString(),
-        createOrderEndpoint: URLUtils.url('Monei-createOrder').toString(),
-        placeOrderEndpoint: URLUtils.url('Monei-placeOrder').toString(),
-        failOrderEndpoint: URLUtils.url('Monei-failOrder').toString(),
-        cartEndpoint: URLUtils.url('Cart-Show').toString()
-    };
-
-    res.setViewData(viewData);
-    next();
+    const error = session.privacy.moneiError;
+    if (error) {
+        session.privacy.moneiError = null;
+        res.setViewData({ moneiError: error });
+    }
+    return next();
 });
 
 module.exports = server.exports();

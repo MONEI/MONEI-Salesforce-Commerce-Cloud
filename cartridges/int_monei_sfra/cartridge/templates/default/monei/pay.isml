@@ -1,0 +1,30 @@
+<isdecorate template="common/layout/page">
+    <isscript>
+        require('*/cartridge/scripts/assets').addCss('/css/monei.css');
+    </isscript>
+    <main class="container my-4 monei-pay">
+        <h1>${Resource.msg('payment.pay.title', 'monei', null)}</h1>
+        <form id="monei-onsite"
+              data-monei-payment-id="<isprint value="${pdict.paymentId}" encoding="htmldoublequote"/>"
+              data-monei-method="<isprint value="${pdict.method}" encoding="htmldoublequote"/>"
+              data-monei-language="<isprint value="${pdict.language}" encoding="htmldoublequote"/>"
+              data-monei-transaction-type="<isprint value="${pdict.transactionType}" encoding="htmldoublequote"/>"
+              data-monei-return-url="<isprint value="${pdict.returnUrl}" encoding="htmldoublequote"/>">
+            <isif condition="${pdict.method === 'MONEI_CARD'}">
+                <div class="form-group">
+                    <label for="monei-cardholder-name">${Resource.msg('payment.cardholder.name', 'monei', null)}</label>
+                    <input class="form-control" id="monei-cardholder-name" type="text" autocomplete="cc-name"
+                           required pattern=".*\S.*" />
+                </div>
+                <div class="form-group monei-card-input" id="monei-card-input"></div>
+                <button class="btn btn-primary" type="submit" disabled>${Resource.msg('payment.pay.submit', 'monei', null)}</button>
+            <iselse/>
+                <div id="monei-component"></div>
+            </isif>
+            <div class="text-danger mt-3" id="monei-onsite-error" role="alert"></div>
+            <div class="text-danger mt-3" id="monei-load-error" role="alert" hidden>${Resource.msg('payment.pay.loaderror', 'monei', null)}</div>
+        </form>
+    </main>
+    <script src="https://js.monei.com/v3/monei.js" defer></script>
+    <script src="${URLUtils.staticURL('/js/moneiPay.js')}" defer></script>
+</isdecorate>

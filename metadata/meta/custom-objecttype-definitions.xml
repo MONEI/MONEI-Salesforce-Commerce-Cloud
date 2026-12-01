@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<metadata xmlns="http://www.demandware.com/xml/impex/metadata/2006-10-31">
+    <custom-type type-id="MoneiCustomer">
+        <display-name xml:lang="x-default">MONEI customer</display-name>
+        <staging-mode>no-staging</staging-mode>
+        <storage-scope>site</storage-scope>
+        <key-definition attribute-id="key">
+            <type>string</type>
+        </key-definition>
+        <attribute-definitions>
+            <attribute-definition attribute-id="customerNo">
+                <type>string</type>
+            </attribute-definition>
+            <attribute-definition attribute-id="accountId">
+                <type>string</type>
+            </attribute-definition>
+            <attribute-definition attribute-id="mode">
+                <type>string</type>
+            </attribute-definition>
+            <attribute-definition attribute-id="moneiCustomerId">
+                <type>string</type>
+            </attribute-definition>
+        </attribute-definitions>
+    </custom-type>
+    <custom-type type-id="MoneiConnectState">
+        <display-name xml:lang="x-default">MONEI Connect state</display-name>
+        <staging-mode>no-staging</staging-mode>
+        <storage-scope>site</storage-scope>
+        <retention-days>1</retention-days>
+        <key-definition attribute-id="state">
+            <type>string</type>
+        </key-definition>
+        <attribute-definitions>
+            <attribute-definition attribute-id="verifier">
+                <type>password</type>
+            </attribute-definition>
+            <attribute-definition attribute-id="redirectUri">
+                <type>string</type>
+            </attribute-definition>
+        </attribute-definitions>
+    </custom-type>
+</metadata>

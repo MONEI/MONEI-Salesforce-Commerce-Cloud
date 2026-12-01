@@ -1,0 +1,25 @@
+<iscontent type="text/html" charset="UTF-8"/>
+<!doctype html>
+<html>
+<head>
+    <title>${Resource.msg('connect.title', 'monei_bm', null)}</title>
+</head>
+<body>
+    <h1>${Resource.msg('connect.title', 'monei_bm', null)}</h1>
+    <isif condition="${pdict.error}">
+        <p role="alert">${Resource.msg('connect.' + pdict.error, 'monei_bm', null)}</p>
+    </isif>
+    <isif condition="${pdict.results}">
+        <dl>
+            <isloop items="${pdict.results}" var="result">
+                <dt>${Resource.msg('settings.mode.' + result.mode, 'monei_bm', null)}</dt>
+                <dd>${Resource.msg('connect.' + result.status, 'monei_bm', null)}</dd>
+            </isloop>
+        </dl>
+    </isif>
+    <isif condition="${pdict.applePayWarning}">
+        <p role="alert">${Resource.msg('settings.applePayWarning', 'monei_bm', null)}</p>
+    </isif>
+    <p><a href="${URLUtils.url('MoneiSettings-Start')}">${Resource.msg('settings.title', 'monei_bm', null)}</a></p>
+</body>
+</html>

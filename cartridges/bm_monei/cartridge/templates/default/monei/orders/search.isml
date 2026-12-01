@@ -1,0 +1,12 @@
+<iscontent type="text/html" charset="UTF-8"/>
+<isdecorate template="application/MenuFrame">
+    <h1>${Resource.msg('orders.title', 'monei_bm', null)}</h1>
+    <isif condition="${pdict.error}">
+        <p role="alert"><isprint value="${pdict.error}" encoding="htmlcontent"/></p>
+    </isif>
+    <form method="get" action="${URLUtils.url('MoneiOrders-Detail')}">
+        <label for="monei-order-no">${Resource.msg('orders.orderNo', 'monei_bm', null)}</label>
+        <input id="monei-order-no" name="orderNo" required/>
+        <button type="submit" class="button">${Resource.msg('orders.search', 'monei_bm', null)}</button>
+    </form>
+</isdecorate>

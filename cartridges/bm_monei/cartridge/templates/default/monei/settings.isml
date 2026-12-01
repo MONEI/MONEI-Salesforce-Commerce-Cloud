@@ -1,0 +1,85 @@
+<iscontent type="text/html" charset="UTF-8"/>
+<isdecorate template="application/MenuFrame">
+    <h1>${Resource.msg('settings.title', 'monei_bm', null)}</h1>
+
+    <isif condition="${pdict.errorKey}">
+        <p role="alert">${Resource.msg(pdict.errorKey, 'monei_bm', null)}</p>
+    </isif>
+    <isif condition="${pdict.saved}">
+        <p role="status">${Resource.msg('settings.saved', 'monei_bm', null)}</p>
+    </isif>
+    <isif condition="${pdict.applePayWarning}">
+        <p role="alert">${Resource.msg('settings.applePayWarning', 'monei_bm', null)}</p>
+    </isif>
+
+    <isif condition="${pdict.connectEnabled}">
+        <form method="post" action="${URLUtils.url('MoneiConnect-Start')}">
+            <input type="hidden" name="${pdict.csrfName}" value="<isprint value="${pdict.csrfToken}" encoding="htmldoublequote"/>"/>
+            <button type="submit" class="button">${Resource.msg('connect.title', 'monei_bm', null)}</button>
+        </form>
+        <isif condition="${pdict.hasConnection}">
+            <form method="post" action="${URLUtils.url('MoneiConnect-Disconnect')}">
+                <input type="hidden" name="${pdict.csrfName}" value="<isprint value="${pdict.csrfToken}" encoding="htmldoublequote"/>"/>
+                <button type="submit" class="button">${Resource.msg('connect.disconnect', 'monei_bm', null)}</button>
+            </form>
+        </isif>
+    </isif>
+
+    <form method="post" action="${URLUtils.url('MoneiSettings-Save')}">
+        <input type="hidden" name="${pdict.csrfName}" value="<isprint value="${pdict.csrfToken}" encoding="htmldoublequote"/>"/>
+
+        <p>
+            <label for="monei-mode">${Resource.msg('orders.mode', 'monei_bm', null)}</label>
+            <select id="monei-mode" name="mode">
+                <isloop items="${pdict.modes}" var="mode">
+                    <option value="${mode.id}" <isif condition="${pdict.mode === mode.id}">selected</isif>>${Resource.msg('settings.mode.' + mode.id, 'monei_bm', null)}</option>
+                </isloop>
+            </select>
+        </p>
+
+        <p id="monei-api-key-hint">${Resource.msg('settings.keyHint', 'monei_bm', null)}</p>
+        <isloop items="${pdict.modes}" var="mode">
+            <fieldset>
+                <legend>${Resource.msg('settings.mode.' + mode.id, 'monei_bm', null)}</legend>
+                <isif condition="${mode.connected}">
+                    <p>${Resource.msg('connect.connected', 'monei_bm', null)}</p>
+                </isif>
+                <p>
+                    <label for="monei-${mode.id}-account">${Resource.msg('settings.accountId', 'monei_bm', null)}</label>
+                    <input id="monei-${mode.id}-account" type="text" readonly="readonly"
+                        value="<isprint value="${mode.accountId}" encoding="htmldoublequote"/>"/>
+                </p>
+                <p>
+                    <label for="monei-${mode.id}-key">${Resource.msg('settings.apiKey', 'monei_bm', null)}</label>
+                    <input id="monei-${mode.id}-key" name="${mode.id}ApiKey" type="password" autocomplete="new-password"
+                        aria-describedby="monei-api-key-hint"/>
+                </p>
+            </fieldset>
+        </isloop>
+
+        <p>
+            <label for="monei-transaction-type">${Resource.msg('settings.transactionType', 'monei_bm', null)}</label>
+            <select id="monei-transaction-type" name="transactionType">
+                <option value="SALE" <isif condition="${pdict.transactionType === 'SALE'}">selected</isif>>${Resource.msg('settings.transactionType.sale', 'monei_bm', null)}</option>
+                <option value="AUTH" <isif condition="${pdict.transactionType === 'AUTH'}">selected</isif>>${Resource.msg('settings.transactionType.auth', 'monei_bm', null)}</option>
+            </select>
+        </p>
+
+        <fieldset>
+            <legend>${Resource.msg('settings.onsiteMethods', 'monei_bm', null)}</legend>
+            <isloop items="${pdict.onsiteMethods}" var="method">
+                <p><label>
+                    <input type="checkbox" name="onsiteMethods" value="${method.id}" <isif condition="${method.enabled}">checked</isif>/>
+                    ${Resource.msg('settings.method.' + method.id, 'monei_bm', null)}
+                </label></p>
+            </isloop>
+        </fieldset>
+
+        <p>
+            <label for="monei-order-id-prefix">${Resource.msg('settings.orderIdPrefix', 'monei_bm', null)}</label>
+            <input id="monei-order-id-prefix" name="orderIdPrefix" type="text" maxlength="20" pattern="[A-Za-z0-9_\-]{0,20}"
+                value="<isprint value="${pdict.orderIdPrefix}" encoding="htmldoublequote"/>"/>
+        </p>
+        <button type="submit" class="button">${Resource.msg('settings.save', 'monei_bm', null)}</button>
+    </form>
+</isdecorate>

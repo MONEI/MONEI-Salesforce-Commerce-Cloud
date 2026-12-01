@@ -1,0 +1,10 @@
+<isdecorate template="common/layout/page">
+    <main class="container my-4">
+        <form id="monei-order-confirm" method="post" action="<isprint value="${pdict.confirmUrl}" encoding="htmldoublequote"/>" autocomplete="off">
+            <input type="hidden" name="orderID" value="<isprint value="${pdict.orderID}" encoding="htmldoublequote"/>" />
+            <input type="hidden" name="orderToken" value="<isprint value="${pdict.orderToken}" encoding="htmldoublequote"/>" />
+            <button class="btn btn-primary" type="submit">${Resource.msg('payment.confirm.continue', 'monei', null)}</button>
+        </form>
+        <script>document.getElementById('monei-order-confirm').submit();</script>
+    </main>
+</isdecorate>

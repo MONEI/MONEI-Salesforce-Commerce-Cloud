@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<payment-settings xmlns="http://www.demandware.com/xml/impex/paymentsettings/2009-09-15">
+    <!-- New methods default to disabled. Omitting the flag preserves an existing site's choices on re-import. -->
+    <payment-method method-id="MONEI_CARD">
+        <name xml:lang="x-default">Card</name>
+        <processor-id>MONEI</processor-id>
+    </payment-method>
+    <payment-method method-id="MONEI_BIZUM">
+        <name xml:lang="x-default">Bizum</name>
+        <processor-id>MONEI</processor-id>
+    </payment-method>
+    <payment-method method-id="MONEI_PAYPAL">
+        <name xml:lang="x-default">PayPal</name>
+        <processor-id>MONEI</processor-id>
+    </payment-method>
+    <payment-method method-id="MONEI_WALLET">
+        <name xml:lang="x-default">Apple Pay / Google Pay</name>
+        <processor-id>MONEI</processor-id>
+    </payment-method>
+    <payment-method method-id="MONEI_MBWAY">
+        <name xml:lang="x-default">MB WAY</name>
+        <processor-id>MONEI</processor-id>
+    </payment-method>
+    <payment-method method-id="MONEI_MULTIBANCO">
+        <name xml:lang="x-default">Multibanco</name>
+        <processor-id>MONEI</processor-id>
+    </payment-method>
+</payment-settings>

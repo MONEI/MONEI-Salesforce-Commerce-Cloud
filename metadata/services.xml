@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<services xmlns="http://www.demandware.com/xml/impex/services/2014-09-26">
+    <service-credential service-credential-id="monei.http.credential">
+        <url>https://api.monei.com/v1/</url>
+    </service-credential>
+    <service-credential service-credential-id="monei.oauth.credential">
+        <url>https://oauth.monei.com/</url>
+    </service-credential>
+    <service-profile service-profile-id="monei.http.profile">
+        <timeout-millis>30000</timeout-millis>
+    </service-profile>
+    <service-profile service-profile-id="monei.oauth.profile">
+        <timeout-millis>40000</timeout-millis>
+    </service-profile>
+    <service service-id="monei.http">
+        <service-type>HTTP</service-type>
+        <enabled>true</enabled>
+        <log-prefix>monei</log-prefix>
+        <comm-log-enabled>false</comm-log-enabled>
+        <profile-id>monei.http.profile</profile-id>
+        <credential-id>monei.http.credential</credential-id>
+    </service>
+    <service service-id="monei.oauth">
+        <service-type>HTTP</service-type>
+        <enabled>true</enabled>
+        <log-prefix>monei</log-prefix>
+        <comm-log-enabled>false</comm-log-enabled>
+        <profile-id>monei.oauth.profile</profile-id>
+        <credential-id>monei.oauth.credential</credential-id>
+    </service>
+</services>
