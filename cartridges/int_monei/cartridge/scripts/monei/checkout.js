@@ -74,7 +74,11 @@ function authorize(order, instrument, request) {
         if (savedCardCustomerId) {
             // Deleting a MONEI customer also invalidates their saved cards.
             delete body.paymentToken;
-            Transaction.wrap(() => { instrument.custom.moneiSavedCardUUID = null; });
+            try {
+                Transaction.wrap(() => { instrument.custom.moneiSavedCardUUID = null; });
+            } catch (error) {
+                log.warn('Could not clear the stale saved card selection for order {0}', order.orderNo);
+            }
         }
         result = api.createPayment(credentials.apiKey, body);
     }

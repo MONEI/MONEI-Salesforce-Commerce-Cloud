@@ -232,6 +232,17 @@ test('the stale owner of a shared card drops its token on retry and keeps this s
   expect(mapping()).toBe('current-site-customer');
 });
 
+test('a commit conflict while clearing a stale card selection still retries the payment without the card', () => {
+  const exchange = send(payment).mockReturnValueOnce(missingCustomer());
+  const { pay } = savedCardOrder();
+  // Commits: the pre-create write, forgetCustomerId, then clearing the card selection.
+  Transaction.conflictOnCommit(3);
+
+  expect(pay()).toEqual({ error: false });
+  expect(argumentsOf(exchange)).toEqual([['POST', '/payments', 'fixture-test'], ['POST', '/payments', 'fixture-test']]);
+  expect(paymentBody(exchange, 1)).not.toHaveProperty('paymentToken');
+});
+
 test('a stale customer response does not erase a mapping already replaced by another checkout', () => {
   const row = seedMapping('stale');
   send(payment).mockImplementationOnce(() => {
