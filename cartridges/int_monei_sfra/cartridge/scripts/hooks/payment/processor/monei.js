@@ -27,9 +27,11 @@ function Handle(basket, paymentInformation, paymentMethodID) {
     return { error: false };
 }
 
-function Authorize(orderNumber, instrument) {
+function Authorize(orderNumber, instrument, paymentProcessor) {
     const order = OrderMgr.getOrder(orderNumber);
-    return order ? checkout.authorize(order, instrument, request) : { error: true };
+    if (!order) return { error: true };
+    Transaction.wrap(() => instrument.paymentTransaction.setPaymentProcessor(paymentProcessor));
+    return checkout.authorize(order, instrument, request);
 }
 
 module.exports = { Handle, Authorize };

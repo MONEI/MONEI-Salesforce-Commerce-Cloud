@@ -286,6 +286,8 @@ test('an approved post-auth hook hands off to Monei-Pay without placing the orde
   expect(JSON.parse(currentContext().session.privacy.moneiOrders)).toEqual([{ orderNo: created, orderToken: order.orderToken }]);
   expect(currentContext().session.privacyCache.get('usingMultiShipping')).toBe(false);
   expect(order.custom.moneiPostAuth).toBe('approved');
+  // Base SFRA processors record the processor on Authorize; order exports and BM read it from the transaction.
+  expect(order.getPaymentInstruments().toArray()[0].paymentTransaction.paymentProcessor.ID).toBe('MONEI');
   expect(order.status.value).toBe(Order.ORDER_STATUS_CREATED);
   expect(place).not.toHaveBeenCalled();
 });
