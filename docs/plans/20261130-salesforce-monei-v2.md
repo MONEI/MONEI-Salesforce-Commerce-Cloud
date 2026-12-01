@@ -15,7 +15,7 @@ Trello: https://trello.com/c/uvRyE6oj
 - Operations run from a Business Manager (BM) panel, or from a script API that an OMS or ERP job can call:
   - capture or cancel AUTH payments;
   - refund payments, in full or in part.
-- Logged-in buyers are linked to a MONEI customer (shared Customers contract, v9) and can save cards in the SFRA wallet.
+- Logged-in buyers are linked to a MONEI customer (shared Customers contract, v10) and can save cards in the SFRA wallet.
 - "Connect with MONEI" provisions the keys. Manual keys stay possible.
 - **Verification without an SFCC sandbox:**
   - unit tests with an in-memory `dw`;
@@ -479,9 +479,9 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
     - Clear each mode whose key starts with `mk_`. Manual `pk_` values stay untouched.
     - The key stays active at MONEI until it is revoked in the dashboard (README).
 
-### Customers (contract v9) and saved cards
+### Customers (contract v10) and saved cards
 
-- **Service `customers` (`int_monei/customers`).** The rules follow contract v9 with the saved-card ownership and retry behavior below.
+- **Service `customers` (`int_monei/customers`).** The rules follow contract v10 with the saved-card ownership and retry behavior below.
   - Functions:
     - `getOrCreateCustomerId(profile, order)`;
     - `forgetCustomerId(customerNo, staleId)`;
@@ -508,7 +508,7 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
   - `server.append('Begin')` in `controllers/Checkout.js` adds `moneiSavedCards` from `listForCheckout` (task 13).
   - `server.append('DeletePayment')` in `controllers/PaymentInstruments.js`: when the instrument being removed is `MONEI_CARD`, call `customers.deletePaymentMethod(entry)` for the signed-in shopper. It is fail-open: the wallet entry is removed either way.
   - `server.prepend('AddPayment')` and `server.prepend('SavePayment')` in the same controller: 404 when `CREDIT_CARD` is inactive and `MONEI_CARD` is active; otherwise `next()`.
-- **Contract v9** (the shared file, through the WooCommerce thread):
+- **Contract v10** (the shared file; v9 went to Sylius, so Saleor, commercetools and Salesforce share v10, approved 2026-12-01 and owned by the integration plugins plan thread):
   - "SDK rules" is scoped to the PHP plugins.
   - `metadata.platform` adds `salesforce`.
   - A new Salesforce column:
@@ -521,7 +521,7 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
 
 ## What Goes Where
 
-- **Implementation Steps:** code, unit tests, harness e2e and CI in this repo. Two cross-repo tasks each need the user's OK before any push: task 16 (the broker client) and task 17 (contract v9, draft only).
+- **Implementation Steps:** code, unit tests, harness e2e and CI in this repo. Two cross-repo tasks each need the user's OK before any push: task 16 (the broker client) and task 17 (contract v10 copy).
 - **SFRA storefront e2e:** `docs/plans/20261130-salesforce-monei-v2-sfra-e2e.md`.
 - **Post-Completion:** release, docs, the Medusa issue and AppExchange. These need the user's OK or other systems.
 
@@ -1011,12 +1011,12 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
   - Bugs caught: SFCC stores cannot connect; the new rule loosens other clients.
 - [ ] Each repo's suite passes. PRs open only with the user's OK. (⚠️ pending: common and dashboards CI pass; authorization-, account-, appsync- and cognito-service CI waits for the `@monei/common` release, which needs the user's OK)
 
-### Task 17: Customers contract v9 draft
+### Task 17: Customers contract v10
 
 **Files:**
-- Create: `docs/contract/customers-contract-v9.md` (a diff-ready copy of the shared contract with the v9 changes)
+- Create: `docs/contract/customers-contract-v10.md` (an unchanged copy of the approved shared contract)
 
-- [x] Write v9 as in Technical Details > Customers ("Contract v9"), with a changelog line.
+- [x] Write the Salesforce changes as in Technical Details > Customers ("Contract v10"). The draft was numbered v9; the approved shared file is v10.
 - [x] Record that Medusa (`medusa-payment-monei`) checks stale customers with `customers.get` before create, instead of the 404 retry, and flag it for cleanup (Post-Completion).
 
 ### Task 18: Harness e2e CI
@@ -1064,7 +1064,7 @@ The site id placeholder is `RefArch`. The README tells merchants to rename `site
 *Each item needs the user's OK or systems outside this repo. No checkboxes.*
 
 - **Release (user OK for each step):** merge the PR; run `pnpm build`; tag `v2.0.0-beta.1`; publish a GitHub release with a zip of the built `cartridges/` plus `metadata/`. `v2.0.0` waits for `docs/plans/20261130-salesforce-monei-v2-sfra-e2e.md`.
-- **Customers contract v9:** send the task 17 draft through the WooCommerce thread to the WooCommerce, PrestaShop and Magento plugin plans (user OK).
+- **Customers contract v10:** approved 2026-12-01; send later changes to the integration plugins plan thread, which owns the contract.
 - **Docs (MONEI docs repo, user OK before prod):** rewrite `docs.monei.com/e-commerce/salesforce/` and its Spanish twin, marked beta.
 - **Medusa (user OK):** open an issue in `medusa-payment-monei` to align its stale-customer handling with the Customers contract. The card provider calls `customers.get` before creating the payment and omits `customerId` when that lookup returns 404. The contract handles HTTP 404 with `Customer not found` from create-payment by clearing the stale mapping and retrying once.
 - **Sandbox and AppExchange:**
