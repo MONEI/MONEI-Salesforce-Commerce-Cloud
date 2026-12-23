@@ -32,4 +32,4 @@ pnpm e2e:stop
 
 Run `pnpm e2e:stop` even if tests fail. The harness uses the MONEI test API and a Cloudflare quick tunnel for callbacks. See the [harness instructions](e2e/README.md) for details.
 
-GitHub Actions runs the harness nightly at 03:00 UTC and on same-repository pull requests. It requires the `MONEI_TEST_API_KEY` repository secret. Fork and Dependabot pull requests skip the harness.
+GitHub Actions runs the harness only on release pull requests: a branch of this repository with a name that starts with `release`, for example `release-2.0.0`. Prepare every release on such a branch, and create the tag after the merge. To run the harness on another branch, start the **Harness E2E** workflow by hand. It requires the `MONEI_TEST_API_KEY` repository secret.
