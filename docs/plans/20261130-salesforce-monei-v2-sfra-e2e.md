@@ -139,12 +139,12 @@ Trello: https://trello.com/c/uvRyE6oj
 - [ ] Spec: Connect with a MONEI test account stores the `mk_test_` key and its secret. A card payment then succeeds, and its v2-signed callback places the order through the `verified` path.
 - [ ] `pnpm e2e:sfra` passes.
 
-### Task 6: Nightly SFRA e2e CI
+### Task 6: SFRA e2e CI for releases
 
 **Files:**
 - Create: `.github/workflows/e2e-sfra.yml`
 
-- [ ] Triggers: nightly and manual dispatch only. It does not run on PRs, because there is one sandbox and the deploy is slow.
+- [ ] Triggers: release pull requests (branch `release-X.Y.Z`) and manual dispatch only. It does not run on other PRs, because there is one sandbox and the deploy is slow.
 - [ ] Concurrency group `sfcc-sandbox`.
 - [ ] Secrets: the sandbox client, the SFRA repo token and the MONEI test key. A missing secret fails the job.
 - [ ] Pin actions to a SHA. Do not upload BM traces.
