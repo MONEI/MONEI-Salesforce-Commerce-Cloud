@@ -29,7 +29,7 @@ The cartridge appends to `Checkout-Begin` and `PaymentInstruments-DeletePayment`
 
 In Business Manager, open **MONEI → Settings**. Select test or live mode and enter the matching manual API key (`pk_test_` or `pk_live_`). Settings verifies each new key and saves the account ID returned by MONEI. Customer linking and saved cards require that account ID. Keep the credentials for both modes while you still have orders to settle in either mode.
 
-**Connect with MONEI** is disabled in this beta. Once enabled in a release, it can provision keys and signing secrets in Business Manager. Disconnect clears the connected credentials from Salesforce. To revoke those keys at MONEI, use the MONEI dashboard.
+**Connect with MONEI** is disabled in this beta. Once enabled in a release, it can provision keys and signing secrets in Business Manager. Connect needs Business Manager on its Salesforce hostname (`*.demandware.net`, or `*.dx.commercecloud.salesforce.com` for a sandbox). On a custom hostname, enter manual keys. Disconnect clears the connected credentials from Salesforce. To revoke those keys at MONEI, use the MONEI dashboard.
 
 Give each store or staging copy on the same MONEI account a distinct order ID prefix. Use up to 20 letters, digits, underscores, or hyphens. The prefix and Salesforce order number together must fit within 40 characters. Wait until all open orders have settled before changing the prefix.
 

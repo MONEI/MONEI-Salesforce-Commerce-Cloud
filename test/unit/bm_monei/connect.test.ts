@@ -16,13 +16,13 @@ const URLUtils = load('dw/web/URLUtils');
 const { createRequestContext, withRequest } = load('../../dw');
 
 const brokerUrl = 'https://broker.example/';
-const callbackUrl = 'https://bm.example/on/demandware.store/Sites-Site/default/MoneiConnect-Callback';
+const callbackUrl = 'https://production-eu01-example.demandware.net/on/demandware.store/Sites-Site/default/MoneiConnect-Callback';
 const releaseSwitch = config.CONNECT_ENABLED;
 
-function fixture(enabled = true) {
+function fixture(enabled = true, host = 'production-eu01-example.demandware.net') {
   config.CONNECT_ENABLED = enabled;
   vi.spyOn(URLUtils, 'https').mockImplementation(
-    (route) => `https://bm.example/on/demandware.store/Sites-Site/default/${route}`,
+    (route) => `https://${host}/on/demandware.store/Sites-Site/default/${route}`,
   );
   const context = createRequestContext();
   const response = { redirect: vi.fn(), setStatus: vi.fn(), setHttpHeader: vi.fn(), setExpires: vi.fn() };
@@ -75,7 +75,7 @@ test('Start sends the broker a Salesforce PKCE request and Callback exchanges wi
     method: 'POST',
     authentication: 'NONE',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: `code=fixture%2Bcode%3D&code_verifier=${verifier}&client_id=salesforce&redirect_uri=https%3A%2F%2Fbm.example%2Fon%2Fdemandware.store%2FSites-Site%2Fdefault%2FMoneiConnect-Callback`,
+    body: `code=fixture%2Bcode%3D&code_verifier=${verifier}&client_id=salesforce&redirect_uri=https%3A%2F%2Fproduction-eu01-example.demandware.net%2Fon%2Fdemandware.store%2FSites-Site%2Fdefault%2FMoneiConnect-Callback`,
   });
   expect(response.setHttpHeader).toHaveBeenCalledWith('Referrer-Policy', 'no-referrer');
   expect(response.setExpires).toHaveBeenCalledWith(0);
@@ -83,6 +83,32 @@ test('Start sends the broker a Salesforce PKCE request and Callback exchanges wi
   expect(render).toHaveBeenCalledExactlyOnceWith('monei/connectResult', {
     results: [{ mode: 'live', status: 'not_approved' }], applePayWarning: false,
   });
+});
+
+test('Start works on the Business Manager of a sandbox', () => {
+  const { invoke, response } = fixture(true, 'zzrf-001.dx.commercecloud.salesforce.com');
+  registry.mockService('monei.oauth', vi.fn(), brokerUrl);
+
+  invoke('Start', 'POST', {}, true);
+
+  expect(response.redirect).toHaveBeenCalledTimes(1);
+});
+
+// MONEI refuses these hostnames: the merchant gets the message in Business Manager instead.
+test.each([
+  ['a custom hostname', 'admin.shop.example'],
+  ['a hostname that only ends in the same letters', 'notdemandware.net'],
+  ['a Salesforce storefront hostname', 'zzrf-001.my.commercecloud.salesforce.com'],
+])('Start on %s shows the callback URL message and stores no state', (_, host) => {
+  const { invoke, response, render } = fixture(true, host);
+  registry.mockService('monei.oauth', vi.fn(), brokerUrl);
+
+  invoke('Start', 'POST', {}, true);
+
+  expect(response.redirect).not.toHaveBeenCalled();
+  expect(response.setStatus).toHaveBeenCalledExactlyOnceWith(400);
+  expect(render).toHaveBeenCalledExactlyOnceWith('monei/connectResult', { error: 'callbackUrl' });
+  expect(CustomObjectMgr.getAllCustomObjects('MoneiConnectState').hasNext()).toBe(false);
 });
 
 test('POST without CSRF cannot create a state or clear connected credentials', () => {

@@ -6,6 +6,10 @@ const URLUtils = require('dw/web/URLUtils');
 const config = require('*/cartridge/scripts/monei/config');
 const connect = require('*/cartridge/scripts/monei/connect');
 
+// MONEI accepts a callback only on the hostnames that Salesforce gives to Business Manager:
+// sandboxes under dx.commercecloud.salesforce.com, all other instances under demandware.net.
+const callbackPattern = /^https:\/\/[a-z0-9.-]+\.(?:dx\.commercecloud\.salesforce\.com|demandware\.net)(?::[0-9]+)?\/on\/demandware\.store\/Sites-Site\/default\/MoneiConnect-Callback$/;
+
 function callbackUrl() {
     return URLUtils.https('MoneiConnect-Callback').toString();
 }
@@ -23,7 +27,7 @@ function start() {
 
     try {
         const redirectUri = callbackUrl();
-        if (!/^https:\/\/[a-z0-9.-]+(?::[0-9]+)?\/on\/demandware\.store\/Sites-Site\/default\/MoneiConnect-Callback$/.test(redirectUri)) {
+        if (!callbackPattern.test(redirectUri)) {
             return render({ error: 'callbackUrl' }, 400);
         }
         response.redirect(connect.start(redirectUri));
